@@ -542,6 +542,18 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     let isDragging = false;
     let lastPointerY = 0;
 
+    // Cursor Tracking with Strict Tactical Bounds (Option B: Gaze Rotation + Subtle Head Lean)
+    const targetMouse = { x: 0, y: 0 };
+    const currentMouse = { x: 0, y: 0 };
+
+    const onMouseMove = (e: MouseEvent) => {
+      // Normalized coordinates in [-1.0, 1.0]
+      const nx = (e.clientX / window.innerWidth) * 2 - 1;
+      const ny = -(e.clientY / window.innerHeight) * 2 + 1;
+      targetMouse.x = THREE.MathUtils.clamp(nx, -1.0, 1.0);
+      targetMouse.y = THREE.MathUtils.clamp(ny, -1.0, 1.0);
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       isDragging = true;
       lastPointerY = e.clientY;
@@ -563,6 +575,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     };
 
     window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -646,22 +659,45 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       }
       posAttr.needsUpdate = true;
 
-      // --- 5.2 Scroll Physics Interpolation & Velocity Footstep Bobbing ---
-      // Heavy smooth damped lerp (0.08)
+      // --- 5.2 Scroll Physics Interpolation & Restricted Cursor Gaze (Option B) ---
+      // Heavy smooth damped lerp (0.08) for scroll travel
       currentCamZ.current += (targetCamZ.current - currentCamZ.current) * 0.08;
       const velocity = Math.abs(currentCamZ.current - prevCamZ.current);
       prevCamZ.current = currentCamZ.current;
+
+      // Heavy smooth damped lerp (0.06) for restricted cursor gaze
+      currentMouse.x += (targetMouse.x - currentMouse.x) * 0.06;
+      currentMouse.y += (targetMouse.y - currentMouse.y) * 0.06;
+
+      // Center deadband for rock-solid neutral posture
+      let deadX = currentMouse.x;
+      let deadY = currentMouse.y;
+      if (Math.abs(deadX) < 0.04) deadX = 0;
+      if (Math.abs(deadY) < 0.04) deadY = 0;
+
+      // Subtle Head Lean (Option B: physical camera translation +/- 3.5 units X, +/- 1.8 units Y)
+      const leanX = deadX * 3.5;
+      const leanY = deadY * 1.8;
 
       // Velocity-scaled footstep sway (zero sway when stationary)
       const swayScale = Math.min(velocity * 0.5, 1.0);
       const bobX = Math.sin(currentCamZ.current * 0.09) * 0.9 * swayScale;
       const bobY = Math.abs(Math.cos(currentCamZ.current * 0.09)) * 0.5 * swayScale;
 
-      camera.position.x = bobX;
-      camera.position.y = bobY;
+      camera.position.x = bobX + leanX;
+      camera.position.y = bobY + leanY;
       camera.position.z = currentCamZ.current;
 
-      camera.lookAt(bobX * 0.2, bobY * 0.1, currentCamZ.current - 140);
+      // Bounded LookAt Target:
+      // Yaw clamped to +/- 10 degrees (~0.175 rad) -> at 120 units ahead = +/- 21.16 units X
+      // Pitch clamped to +/- 6 degrees (~0.105 rad) -> at 120 units ahead = +/- 12.61 units Y
+      const lookDist = 120;
+      const maxLookOffsetX = Math.tan((10 * Math.PI) / 180) * lookDist; // ~21.16
+      const maxLookOffsetY = Math.tan((6 * Math.PI) / 180) * lookDist;  // ~12.61
+      const lookTargetX = bobX * 0.2 + deadX * maxLookOffsetX;
+      const lookTargetY = bobY * 0.1 + deadY * maxLookOffsetY;
+
+      camera.lookAt(lookTargetX, lookTargetY, currentCamZ.current - lookDist);
 
       // --- 5.3 HUD Progress Updates (0% to 100% over 50.0m) ---
       if (timestamp - lastProgressUpdate > 32) {
@@ -690,6 +726,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', handleResize);
       window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
