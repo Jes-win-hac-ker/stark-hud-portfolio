@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 interface HallwayStage3DProps {
@@ -10,6 +10,10 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
   const onCompleteRef = useRef(onComplete);
   onCompleteRef.current = onComplete;
 
+  // React state for HUD progress bar (0.0 to 1.0) and meters (0 to 50)
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [metersTraversed, setMetersTraversed] = useState('00.0');
+
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
@@ -17,18 +21,24 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     // --- Scene, Camera, Renderer ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x050505);
-    scene.fog = new THREE.FogExp2(0x050505, 0.0011);
+    // Fog scaled for 50m corridor: crisp foreground, atmospheric vanishing point at blast door
+    scene.fog = new THREE.FogExp2(0x050505, 0.0022);
 
     const fov = 55;
     const camera = new THREE.PerspectiveCamera(
       fov,
       window.innerWidth / window.innerHeight,
       0.1,
-      1500
+      1000
     );
-    // Eye-level camera positioned at the entrance of the abandoned hallway
-    camera.position.set(0, 0, 80);
-    camera.lookAt(0, 0, -200);
+
+    // Camera initial position at 0m entrance
+    const startCamZ = 35;
+    const endCamZ = -435; // 50m mark at the blast door
+    const totalTravelDistance = startCamZ - endCamZ; // 470 units = 50.0m
+
+    camera.position.set(0, 0, startCamZ);
+    camera.lookAt(0, 0, -150);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -36,7 +46,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.38;
+    renderer.toneMappingExposure = 1.4;
     container.appendChild(renderer.domElement);
 
     // =========================================================================
@@ -45,17 +55,17 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     const createConcreteTextures = () => {
       const size = 1024;
 
-      // 1.1 Diffuse Canvas (Weathered brutalist concrete with water damage & stains)
+      // 1.1 Diffuse Canvas (Weathered brutalist concrete with water damage & seams)
       const diffCanvas = document.createElement('canvas');
       diffCanvas.width = size;
       diffCanvas.height = size;
       const dctx = diffCanvas.getContext('2d')!;
 
-      // Base concrete tone - elevated baseline luminance for crisp visibility
+      // Rich concrete baseline tone
       dctx.fillStyle = '#424652';
       dctx.fillRect(0, 0, size, size);
 
-      // Multi-frequency noise & speckles
+      // Noise & speckles
       const imgData = dctx.getImageData(0, 0, size, size);
       const data = imgData.data;
       for (let i = 0; i < data.length; i += 4) {
@@ -67,7 +77,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       dctx.putImageData(imgData, 0, 0);
 
       // Vertical concrete panel division seams
-      dctx.strokeStyle = '#141418';
+      dctx.strokeStyle = '#181920';
       dctx.lineWidth = 4;
       for (let x = 128; x < size; x += 256) {
         dctx.beginPath();
@@ -79,22 +89,22 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
         dctx.fillStyle = '#101014';
         for (let y = 64; y < size; y += 128) {
           dctx.beginPath();
-          dctx.arc(x - 24, y, 6, 0, Math.PI * 2);
-          dctx.arc(x + 24, y, 6, 0, Math.PI * 2);
+          dctx.arc(x - 20, y, 5, 0, Math.PI * 2);
+          dctx.arc(x + 20, y, 5, 0, Math.PI * 2);
           dctx.fill();
 
           // Dark moisture drips trailing downwards from tie-rod holes
-          const grad = dctx.createLinearGradient(0, y, 0, y + 60);
+          const grad = dctx.createLinearGradient(0, y, 0, y + 50);
           grad.addColorStop(0, 'rgba(12, 12, 16, 0.7)');
           grad.addColorStop(1, 'rgba(12, 12, 16, 0.0)');
           dctx.fillStyle = grad;
-          dctx.fillRect(x - 26, y, 4, 60);
-          dctx.fillRect(x + 22, y, 4, 60);
+          dctx.fillRect(x - 22, y, 4, 50);
+          dctx.fillRect(x + 18, y, 4, 50);
         }
       }
 
       // Horizontal concrete joint lines
-      dctx.strokeStyle = '#16161b';
+      dctx.strokeStyle = '#1a1b22';
       dctx.lineWidth = 3;
       for (let y = 256; y < size; y += 256) {
         dctx.beginPath();
@@ -104,31 +114,29 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       }
 
       // Grungy moisture water streaks
-      for (let i = 0; i < 28; i++) {
+      for (let i = 0; i < 24; i++) {
         const sx = Math.random() * size;
         const sy = Math.random() * (size * 0.4);
-        const sHeight = 120 + Math.random() * 320;
+        const sHeight = 100 + Math.random() * 260;
         const grad = dctx.createLinearGradient(0, sy, 0, sy + sHeight);
         grad.addColorStop(0, 'rgba(10, 10, 14, 0.85)');
         grad.addColorStop(1, 'rgba(10, 10, 14, 0.0)');
         dctx.fillStyle = grad;
-        dctx.fillRect(sx, sy, 3 + Math.random() * 8, sHeight);
+        dctx.fillRect(sx, sy, 3 + Math.random() * 6, sHeight);
       }
 
-      // 1.2 Normal Map Canvas (Sobel-like height derivation for cracks & depth)
+      // 1.2 Normal Map Canvas (Depth derivation for surface relief)
       const normCanvas = document.createElement('canvas');
       normCanvas.width = size;
       normCanvas.height = size;
       const nctx = normCanvas.getContext('2d')!;
 
-      // Neutral blue normal base (128, 128, 255)
       nctx.fillStyle = '#8080ff';
       nctx.fillRect(0, 0, size, size);
 
       const normImgData = nctx.getImageData(0, 0, size, size);
       const nData = normImgData.data;
 
-      // Generate normal perturbation from luminance gradients
       for (let y = 1; y < size - 1; y++) {
         for (let x = 1; x < size - 1; x++) {
           const idx = (y * size + x) * 4;
@@ -148,36 +156,35 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       }
       nctx.putImageData(normImgData, 0, 0);
 
-      // 1.3 Roughness Canvas (Matte concrete ~0.85 with slick damp puddles ~0.2)
+      // 1.3 Roughness Canvas
       const roughCanvas = document.createElement('canvas');
       roughCanvas.width = size;
       roughCanvas.height = size;
       const rctx = roughCanvas.getContext('2d')!;
-      rctx.fillStyle = '#dcdce0'; // High roughness for dry concrete
+      rctx.fillStyle = '#c8c8ce';
       rctx.fillRect(0, 0, size, size);
 
-      // Damp glossy streaks
       rctx.fillStyle = 'rgba(40, 40, 45, 0.65)';
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < 26; i++) {
         const px = Math.random() * size;
         const py = Math.random() * size;
-        rctx.fillRect(px, py, 4 + Math.random() * 12, 80 + Math.random() * 200);
+        rctx.fillRect(px, py, 4 + Math.random() * 10, 60 + Math.random() * 160);
       }
 
       const diffTex = new THREE.CanvasTexture(diffCanvas);
       diffTex.wrapS = THREE.RepeatWrapping;
       diffTex.wrapT = THREE.RepeatWrapping;
-      diffTex.repeat.set(12, 1);
+      diffTex.repeat.set(5, 1);
 
       const normTex = new THREE.CanvasTexture(normCanvas);
       normTex.wrapS = THREE.RepeatWrapping;
       normTex.wrapT = THREE.RepeatWrapping;
-      normTex.repeat.set(12, 1);
+      normTex.repeat.set(5, 1);
 
       const roughTex = new THREE.CanvasTexture(roughCanvas);
       roughTex.wrapS = THREE.RepeatWrapping;
       roughTex.wrapT = THREE.RepeatWrapping;
-      roughTex.repeat.set(12, 1);
+      roughTex.repeat.set(5, 1);
 
       return { diffTex, normTex, roughTex };
     };
@@ -185,18 +192,18 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     const { diffTex, normTex, roughTex } = createConcreteTextures();
 
     // =========================================================================
-    // 2. HALLWAY ARCHITECTURE (Walls, Floor, Ceiling & Columns)
+    // 2. HALLWAY ARCHITECTURE (Scaled to 50m depth)
     // =========================================================================
-    const hallwayWidth = 110;
-    const hallwayHeight = 65;
-    const hallwayDepth = 1400;
+    const hallwayWidth = 84;
+    const hallwayHeight = 52;
+    const hallwayDepth = 520; // 50m relative corridor
     const halfWidth = hallwayWidth / 2;
     const halfHeight = hallwayHeight / 2;
 
     const wallMaterial = new THREE.MeshStandardMaterial({
       map: diffTex,
       normalMap: normTex,
-      normalScale: new THREE.Vector2(0.95, 0.95),
+      normalScale: new THREE.Vector2(0.9, 0.9),
       roughnessMap: roughTex,
       roughness: 0.72,
       metalness: 0.1,
@@ -206,7 +213,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     // 2.1 Left Wall (Brutalist Concrete)
     const leftWallGeo = new THREE.PlaneGeometry(hallwayDepth, hallwayHeight, 1, 1);
     const leftWall = new THREE.Mesh(leftWallGeo, wallMaterial);
-    leftWall.position.set(-halfWidth, 0, -hallwayDepth / 2 + 100);
+    leftWall.position.set(-halfWidth, 0, -hallwayDepth / 2 + 50);
     leftWall.rotation.y = Math.PI / 2;
     leftWall.receiveShadow = true;
     scene.add(leftWall);
@@ -214,17 +221,17 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     // 2.2 Right Wall (Brutalist Concrete)
     const rightWallGeo = new THREE.PlaneGeometry(hallwayDepth, hallwayHeight, 1, 1);
     const rightWall = new THREE.Mesh(rightWallGeo, wallMaterial);
-    rightWall.position.set(halfWidth, 0, -hallwayDepth / 2 + 100);
+    rightWall.position.set(halfWidth, 0, -hallwayDepth / 2 + 50);
     rightWall.rotation.y = -Math.PI / 2;
     rightWall.receiveShadow = true;
     scene.add(rightWall);
 
     // 2.3 Floor (Weathered Concrete with Damp Sheen)
     const floorTex = diffTex.clone();
-    floorTex.repeat.set(3, 16);
+    floorTex.repeat.set(2, 6);
     floorTex.needsUpdate = true;
     const floorNorm = normTex.clone();
-    floorNorm.repeat.set(3, 16);
+    floorNorm.repeat.set(2, 6);
     floorNorm.needsUpdate = true;
 
     const floorMat = new THREE.MeshStandardMaterial({
@@ -237,7 +244,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     });
     const floorGeo = new THREE.PlaneGeometry(hallwayWidth, hallwayDepth, 1, 1);
     const floor = new THREE.Mesh(floorGeo, floorMat);
-    floor.position.set(0, -halfHeight, -hallwayDepth / 2 + 100);
+    floor.position.set(0, -halfHeight, -hallwayDepth / 2 + 50);
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
     scene.add(floor);
@@ -248,42 +255,41 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       normalMap: floorNorm,
       roughness: 0.95,
       metalness: 0.05,
-      color: 0x3a3c42,
+      color: 0x383a40,
     });
     const ceilingGeo = new THREE.PlaneGeometry(hallwayWidth, hallwayDepth, 1, 1);
     const ceiling = new THREE.Mesh(ceilingGeo, ceilingMat);
-    ceiling.position.set(0, halfHeight, -hallwayDepth / 2 + 100);
+    ceiling.position.set(0, halfHeight, -hallwayDepth / 2 + 50);
     ceiling.rotation.x = Math.PI / 2;
     ceiling.receiveShadow = true;
     scene.add(ceiling);
 
-    // 2.5 Structural I-Beams / Support Columns (Spaced down the corridor)
-    const columnSpacing = 160;
+    // 2.5 Structural I-Beams / Support Columns (Spaced every 55 units = 10 pairs)
+    const columnSpacing = 55;
     const numColumns = Math.floor(hallwayDepth / columnSpacing);
     const columnMat = new THREE.MeshStandardMaterial({
-      color: 0x18191c,
+      color: 0x16171b,
       roughness: 0.5,
       metalness: 0.85,
     });
 
-    // Create flanged I-Beam cross-section
-    const beamFlangeGeo = new THREE.BoxGeometry(4, hallwayHeight, 14);
-    const beamWebGeo = new THREE.BoxGeometry(10, hallwayHeight, 4);
+    const beamFlangeGeo = new THREE.BoxGeometry(3.5, hallwayHeight, 12);
+    const beamWebGeo = new THREE.BoxGeometry(8, hallwayHeight, 3.5);
 
     for (let i = 0; i < numColumns; i++) {
-      const zPos = 80 - i * columnSpacing;
+      const zPos = 40 - i * columnSpacing;
 
       // Left Column I-Beam
       const leftCol = new THREE.Group();
       const lFlange1 = new THREE.Mesh(beamFlangeGeo, columnMat);
-      lFlange1.position.set(-halfWidth + 2, 0, 0);
+      lFlange1.position.set(-halfWidth + 1.8, 0, 0);
       lFlange1.castShadow = true;
       lFlange1.receiveShadow = true;
       const lFlange2 = new THREE.Mesh(beamFlangeGeo, columnMat);
-      lFlange2.position.set(-halfWidth + 12, 0, 0);
+      lFlange2.position.set(-halfWidth + 9.8, 0, 0);
       lFlange2.castShadow = true;
       const lWeb = new THREE.Mesh(beamWebGeo, columnMat);
-      lWeb.position.set(-halfWidth + 7, 0, 0);
+      lWeb.position.set(-halfWidth + 5.8, 0, 0);
       lWeb.castShadow = true;
       leftCol.add(lFlange1, lFlange2, lWeb);
       leftCol.position.z = zPos;
@@ -292,23 +298,23 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       // Right Column I-Beam
       const rightCol = new THREE.Group();
       const rFlange1 = new THREE.Mesh(beamFlangeGeo, columnMat);
-      rFlange1.position.set(halfWidth - 2, 0, 0);
+      rFlange1.position.set(halfWidth - 1.8, 0, 0);
       rFlange1.castShadow = true;
       rFlange1.receiveShadow = true;
       const rFlange2 = new THREE.Mesh(beamFlangeGeo, columnMat);
-      rFlange2.position.set(halfWidth - 12, 0, 0);
+      rFlange2.position.set(halfWidth - 9.8, 0, 0);
       rFlange2.castShadow = true;
       const rWeb = new THREE.Mesh(beamWebGeo, columnMat);
-      rWeb.position.set(halfWidth - 7, 0, 0);
+      rWeb.position.set(halfWidth - 5.8, 0, 0);
       rWeb.castShadow = true;
       rightCol.add(rFlange1, rFlange2, rWeb);
       rightCol.position.z = zPos;
       scene.add(rightCol);
 
-      // Ceiling Transverse Girder connecting left and right columns
-      const crossGirderGeo = new THREE.BoxGeometry(hallwayWidth - 8, 5, 8);
+      // Ceiling Transverse Girder
+      const crossGirderGeo = new THREE.BoxGeometry(hallwayWidth - 6, 4.5, 6);
       const crossGirder = new THREE.Mesh(crossGirderGeo, columnMat);
-      crossGirder.position.set(0, halfHeight - 2.5, zPos);
+      crossGirder.position.set(0, halfHeight - 2.25, zPos);
       crossGirder.castShadow = true;
       scene.add(crossGirder);
     }
@@ -319,53 +325,51 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       roughness: 0.4,
       metalness: 0.9,
     });
-    const conduitGeo = new THREE.CylinderGeometry(1.6, 1.6, hallwayDepth, 12);
+    const conduitGeo = new THREE.CylinderGeometry(1.4, 1.4, hallwayDepth, 12);
 
-    // Left wall upper conduits
     const lConduit1 = new THREE.Mesh(conduitGeo, conduitMat);
     lConduit1.rotation.x = Math.PI / 2;
-    lConduit1.position.set(-halfWidth + 4, halfHeight - 6, -hallwayDepth / 2 + 100);
+    lConduit1.position.set(-halfWidth + 3, halfHeight - 5, -hallwayDepth / 2 + 50);
     const lConduit2 = new THREE.Mesh(conduitGeo, conduitMat);
     lConduit2.rotation.x = Math.PI / 2;
-    lConduit2.position.set(-halfWidth + 4, halfHeight - 11, -hallwayDepth / 2 + 100);
+    lConduit2.position.set(-halfWidth + 3, halfHeight - 9, -hallwayDepth / 2 + 50);
     scene.add(lConduit1, lConduit2);
 
-    // Right wall upper conduits
     const rConduit1 = new THREE.Mesh(conduitGeo, conduitMat);
     rConduit1.rotation.x = Math.PI / 2;
-    rConduit1.position.set(halfWidth - 4, halfHeight - 6, -hallwayDepth / 2 + 100);
+    rConduit1.position.set(halfWidth - 3, halfHeight - 5, -hallwayDepth / 2 + 50);
     const rConduit2 = new THREE.Mesh(conduitGeo, conduitMat);
     rConduit2.rotation.x = Math.PI / 2;
-    rConduit2.position.set(halfWidth - 4, halfHeight - 11, -hallwayDepth / 2 + 100);
+    rConduit2.position.set(halfWidth - 3, halfHeight - 9, -hallwayDepth / 2 + 50);
     scene.add(rConduit1, rConduit2);
 
     // Sagging Hanging Cable Splines between transverse girders
     const cableMat = new THREE.MeshBasicMaterial({ color: 0x0c0c0e });
     for (let i = 0; i < numColumns - 1; i++) {
-      const zA = 80 - i * columnSpacing;
-      const zB = 80 - (i + 1) * columnSpacing;
+      const zA = 40 - i * columnSpacing;
+      const zB = 40 - (i + 1) * columnSpacing;
       const midZ = (zA + zB) / 2;
-      const sag = 8 + Math.random() * 4;
+      const sag = 6 + Math.random() * 3;
 
       const curve = new THREE.QuadraticBezierCurve3(
-        new THREE.Vector3(-halfWidth + 16, halfHeight - 4, zA),
-        new THREE.Vector3(-halfWidth + 16, halfHeight - 4 - sag, midZ),
-        new THREE.Vector3(-halfWidth + 16, halfHeight - 4, zB)
+        new THREE.Vector3(-halfWidth + 14, halfHeight - 4, zA),
+        new THREE.Vector3(-halfWidth + 14, halfHeight - 4 - sag, midZ),
+        new THREE.Vector3(-halfWidth + 14, halfHeight - 4, zB)
       );
-      const cableGeo = new THREE.TubeGeometry(curve, 16, 0.6, 6, false);
+      const cableGeo = new THREE.TubeGeometry(curve, 16, 0.5, 6, false);
       const cableMesh = new THREE.Mesh(cableGeo, cableMat);
       scene.add(cableMesh);
     }
 
-    // 2.7 Distant Bulkhead Blast Door (Vanishing point terminal end)
+    // 2.7 Distant Bulkhead Blast Door at 50m Terminal Threshold
     const doorFrameMat = new THREE.MeshStandardMaterial({
       color: 0x101114,
       roughness: 0.6,
       metalness: 0.8,
     });
-    const doorFrameGeo = new THREE.BoxGeometry(hallwayWidth + 4, hallwayHeight + 4, 10);
+    const doorFrameGeo = new THREE.BoxGeometry(hallwayWidth + 4, hallwayHeight + 4, 8);
     const doorFrame = new THREE.Mesh(doorFrameGeo, doorFrameMat);
-    doorFrame.position.set(0, 0, -hallwayDepth + 100);
+    doorFrame.position.set(0, 0, -hallwayDepth + 50);
     scene.add(doorFrame);
 
     const doorMat = new THREE.MeshStandardMaterial({
@@ -373,31 +377,28 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       roughness: 0.45,
       metalness: 0.7,
     });
-    const doorGeo = new THREE.BoxGeometry(hallwayWidth - 10, hallwayHeight - 8, 4);
+    const doorGeo = new THREE.BoxGeometry(hallwayWidth - 8, hallwayHeight - 6, 4);
     const door = new THREE.Mesh(doorGeo, doorMat);
-    door.position.set(0, 0, -hallwayDepth + 96);
+    door.position.set(0, 0, -hallwayDepth + 47);
     scene.add(door);
 
     // Hazard Stripes on Blast Door threshold
-    const hazardStripeGeo = new THREE.BoxGeometry(hallwayWidth - 14, 6, 0.5);
+    const hazardStripeGeo = new THREE.BoxGeometry(hallwayWidth - 12, 5, 0.5);
     const hazardMat = new THREE.MeshBasicMaterial({ color: 0xff0a1e });
     const hazardStripe = new THREE.Mesh(hazardStripeGeo, hazardMat);
-    hazardStripe.position.set(0, -halfHeight + 6, -hallwayDepth + 93);
+    hazardStripe.position.set(0, -halfHeight + 5, -hallwayDepth + 44);
     scene.add(hazardStripe);
 
     // =========================================================================
-    // 3. LIGHTING (Fluorescent Fixtures, Starter Ballast Flicker, Crimson Beacon)
+    // 3. LIGHTING (High Density Fluorescent Array + Crimson Beacon)
     // =========================================================================
-    // Ambient Light - cool industrial slate tone for rich baseline visibility
     const ambientLight = new THREE.AmbientLight(0x283244, 0.3);
     scene.add(ambientLight);
 
-    // Directional overhead down-fill along the corridor
     const downFill = new THREE.DirectionalLight(0xdde5f0, 0.0);
-    downFill.position.set(0, halfHeight, -200);
+    downFill.position.set(0, halfHeight, -150);
     scene.add(downFill);
 
-    // Overhead Fluorescent Fixtures Array (Dense spacing every 100 units)
     interface FluorescentUnit {
       group: THREE.Group;
       light: THREE.PointLight;
@@ -408,37 +409,34 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     }
 
     const fluorescentUnits: FluorescentUnit[] = [];
-    // 14 high-density fluorescent fixtures spanning from entrance to blast door
-    const lightZPositions = [60, -40, -140, -240, -340, -440, -540, -640, -740, -840, -940, -1040, -1140, -1240];
+    // 10 high-density fluorescent units spaced along the 50m corridor
+    const lightZPositions = [30, -25, -80, -135, -190, -245, -300, -355, -410];
 
-    const fixtureBoxGeo = new THREE.BoxGeometry(16, 2.5, 36);
+    const fixtureBoxGeo = new THREE.BoxGeometry(14, 2, 30);
     const fixtureHousingMat = new THREE.MeshStandardMaterial({
       color: 0x16171b,
       roughness: 0.6,
       metalness: 0.7,
     });
-    const tubeGeo = new THREE.CylinderGeometry(0.85, 0.85, 30, 8);
+    const tubeGeo = new THREE.CylinderGeometry(0.75, 0.75, 26, 8);
     tubeGeo.rotateX(Math.PI / 2);
 
     lightZPositions.forEach((zPos, index) => {
       const group = new THREE.Group();
-      group.position.set(0, halfHeight - 2, zPos);
+      group.position.set(0, halfHeight - 1.5, zPos);
 
-      // Housing
       const housing = new THREE.Mesh(fixtureBoxGeo, fixtureHousingMat);
       housing.castShadow = true;
       group.add(housing);
 
-      // Emissive Tube
       const tubeMat = new THREE.MeshBasicMaterial({ color: 0x111111 });
       const tube = new THREE.Mesh(tubeGeo, tubeMat);
-      tube.position.y = -1.5;
+      tube.position.y = -1.2;
       group.add(tube);
 
-      // High-intensity Point Light with wide coverage
-      const pointLight = new THREE.PointLight(0xf2f6fc, 0.0, 360, 1.25);
-      pointLight.position.set(0, -5, 0);
-      pointLight.castShadow = index < 4; // Enable soft shadows on foreground fixtures
+      const pointLight = new THREE.PointLight(0xf2f6fc, 0.0, 220, 1.25);
+      pointLight.position.set(0, -4, 0);
+      pointLight.castShadow = index < 3;
       pointLight.shadow.mapSize.width = 512;
       pointLight.shadow.mapSize.height = 512;
       pointLight.shadow.bias = -0.003;
@@ -450,75 +448,109 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
         group,
         light: pointLight,
         tubeMesh: tube,
-        baseIntensity: 3.6,
+        baseIntensity: 3.5,
         z: zPos,
-        isFaulty: index === 3 || index === 8, // Intermittent micro-flicker on faulty fixtures
+        isFaulty: index === 3 || index === 7,
       });
     });
 
-    // Distant Blood-Red Emergency Beacon at the far blast door
-    const beaconLight = new THREE.PointLight(0xff0a1e, 0.0, 380, 1.6);
-    beaconLight.position.set(0, -halfHeight + 14, -hallwayDepth + 120);
+    // Distant Blood-Red Emergency Beacon at the 50m blast door
+    const beaconLight = new THREE.PointLight(0xff0a1e, 0.0, 280, 1.5);
+    beaconLight.position.set(0, -halfHeight + 12, -hallwayDepth + 65);
     scene.add(beaconLight);
 
-    const beaconGeo = new THREE.SphereGeometry(3.5, 16, 16);
+    const beaconGeo = new THREE.SphereGeometry(3, 16, 16);
     const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff0a1e });
     const beaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
     beaconMesh.position.copy(beaconLight.position);
     scene.add(beaconMesh);
 
     // =========================================================================
-    // 4. ANIMATION LOOP & CINEMATIC CAMERA DOLLY (OPTION B)
+    // 4. SCROLL-DRIVEN DOLLY CAMERA PHYSICS & MOMENTUM (OPTION 2)
+    // =========================================================================
+    const currentCamZ = { current: startCamZ };
+    const targetCamZ = { current: startCamZ };
+    const prevCamZ = { current: startCamZ };
+
+    // Wheel Event Listener (Passive: false for precise, smooth virtual scroll)
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      // Scroll sensitivity: smooth, heavy cinematic response
+      const delta = e.deltaY * 0.32;
+      targetCamZ.current = THREE.MathUtils.clamp(
+        targetCamZ.current - delta,
+        endCamZ,   // 50m mark (blast door threshold)
+        startCamZ  // 0m mark (entrance)
+      );
+    };
+
+    // Pointer Drag Support (Touch & trackpad drag)
+    let isDragging = false;
+    let lastPointerY = 0;
+
+    const onPointerDown = (e: PointerEvent) => {
+      isDragging = true;
+      lastPointerY = e.clientY;
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!isDragging) return;
+      const deltaY = e.clientY - lastPointerY;
+      lastPointerY = e.clientY;
+      targetCamZ.current = THREE.MathUtils.clamp(
+        targetCamZ.current + deltaY * 0.65,
+        endCamZ,
+        startCamZ
+      );
+    };
+
+    const onPointerUp = () => {
+      isDragging = false;
+    };
+
+    window.addEventListener('wheel', onWheel, { passive: false });
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+
+    // =========================================================================
+    // 5. ANIMATION LOOP
     // =========================================================================
     let animId: number;
     let startTime: number | null = null;
-
-    // Track camera position down the hallway corridor
-    let currentCamZ = 60;
-    const targetDollySpeed = 46.0; // Units per second glide speed
-    const maxZ = -hallwayDepth + 260; // Stop before blast door
+    let lastProgressUpdate = 0;
 
     const animate = (timestamp: number) => {
       if (!startTime) startTime = timestamp;
-      const elapsed = timestamp - startTime; // milliseconds
+      const elapsed = timestamp - startTime;
 
-      // --- 4.1 Fluorescent Ballast Starter Flicker Sequence ---
+      // --- 5.1 Ballast Starter Flicker Sequence ---
       let globalIgnited = false;
       let powerFactor = 0.0;
 
-      if (elapsed < 350) {
-        // Total pitch black
+      if (elapsed < 300) {
         powerFactor = 0.0;
-      } else if (elapsed < 420) {
-        // 1st spark
+      } else if (elapsed < 380) {
         powerFactor = 0.3;
-      } else if (elapsed < 540) {
-        // Pause in dark
+      } else if (elapsed < 490) {
         powerFactor = 0.0;
-      } else if (elapsed < 630) {
-        // 2nd rapid stutter spark
+      } else if (elapsed < 580) {
         powerFactor = 0.7;
-      } else if (elapsed < 710) {
-        // Dip
+      } else if (elapsed < 660) {
         powerFactor = 0.15;
-      } else if (elapsed < 880) {
-        // Strong ignition surge
+      } else if (elapsed < 820) {
         powerFactor = 0.95;
       } else {
-        // Stable fluorescent glow
         globalIgnited = true;
         powerFactor = 1.0;
       }
 
-      // Update ambient light and down-fill with high baseline visibility
       ambientLight.intensity = 0.12 + powerFactor * 0.65;
       downFill.intensity = powerFactor * 0.45;
 
-      // Update each fluorescent light
       fluorescentUnits.forEach((unit) => {
         let flicker = powerFactor;
 
-        // Dying tube micro-flicker on faulty fixtures
         if (globalIgnited && unit.isFaulty) {
           if (Math.random() > 0.93) {
             flicker = 0.35 + Math.random() * 0.45;
@@ -540,26 +572,33 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       // Distant Crimson Alert Beacon Pulse
       if (elapsed > 400) {
         const beaconPulse = Math.pow((Math.sin(elapsed * 0.0035) + 1) * 0.5, 2.5);
-        beaconLight.intensity = 0.4 + beaconPulse * 2.8;
+        beaconLight.intensity = 0.4 + beaconPulse * 2.6;
       }
 
-      // --- 4.2 Locked Cinematic Dolly Tracking (Option B) ---
-      if (elapsed > 900) {
-        const deltaSec = 0.016; // smooth nominal frame step
-        if (currentCamZ > maxZ) {
-          currentCamZ -= targetDollySpeed * deltaSec;
-        }
+      // --- 5.2 Scroll Physics Interpolation & Velocity Footstep Bobbing ---
+      // Heavy smooth damped lerp (0.08)
+      currentCamZ.current += (targetCamZ.current - currentCamZ.current) * 0.08;
+      const velocity = Math.abs(currentCamZ.current - prevCamZ.current);
+      prevCamZ.current = currentCamZ.current;
 
-        // Cinematic handheld subtle head-bobbing / camera drift
-        const bobX = Math.sin(elapsed * 0.0016) * 1.8;
-        const bobY = Math.sin(elapsed * 0.0032) * 1.1;
+      // Velocity-scaled footstep sway (zero sway when stationary)
+      const swayScale = Math.min(velocity * 0.5, 1.0);
+      const bobX = Math.sin(currentCamZ.current * 0.09) * 0.9 * swayScale;
+      const bobY = Math.abs(Math.cos(currentCamZ.current * 0.09)) * 0.5 * swayScale;
 
-        camera.position.x = bobX;
-        camera.position.y = bobY;
-        camera.position.z = currentCamZ;
+      camera.position.x = bobX;
+      camera.position.y = bobY;
+      camera.position.z = currentCamZ.current;
 
-        // Look straight ahead towards the distant blast door with subtle leading look
-        camera.lookAt(bobX * 0.3, bobY * 0.2, currentCamZ - 180);
+      camera.lookAt(bobX * 0.2, bobY * 0.1, currentCamZ.current - 140);
+
+      // --- 5.3 HUD Progress Updates (0% to 100% over 50.0m) ---
+      if (timestamp - lastProgressUpdate > 32) {
+        lastProgressUpdate = timestamp;
+        const normalizedProgress = (startCamZ - currentCamZ.current) / totalTravelDistance;
+        const clampedProgress = Math.min(1.0, Math.max(0.0, normalizedProgress));
+        setScrollProgress(clampedProgress);
+        setMetersTraversed((clampedProgress * 50).toFixed(1));
       }
 
       renderer.render(scene, camera);
@@ -579,6 +618,10 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     return () => {
       cancelAnimationFrame(animId);
       window.removeEventListener('resize', handleResize);
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
       renderer.dispose();
       wallMaterial.dispose();
       floorMat.dispose();
@@ -596,6 +639,15 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     };
   }, []);
 
+  // 5 discrete checkpoint markers across the 50m corridor: 0m, 12.5m, 25m, 37.5m, 50m
+  const checkpoints = [
+    { fraction: 0.0, label: '00M' },
+    { fraction: 0.25, label: '12M' },
+    { fraction: 0.5, label: '25M' },
+    { fraction: 0.75, label: '37M' },
+    { fraction: 1.0, label: '50M' },
+  ];
+
   return (
     <div
       ref={mountRef}
@@ -608,41 +660,207 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
         zIndex: 5,
         overflow: 'hidden',
         background: '#050505',
+        cursor: 'crosshair',
+        userSelect: 'none',
       }}
     >
-      {/* Stark HUD Tactical Telemetry Watermark */}
+      {/* ================================================================ */}
+      {/* STARK HUD: SINGLE PRECISION CENTER CROSSHAIR                    */}
+      {/* ================================================================ */}
       <div
         style={{
           position: 'absolute',
-          top: '24px',
-          left: '28px',
-          zIndex: 10,
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -50%)',
           pointerEvents: 'none',
-          fontFamily: '"IBM Plex Mono", monospace',
-          color: 'rgba(255, 255, 255, 0.45)',
-          fontSize: '11px',
-          letterSpacing: '1.8px',
-          lineHeight: '1.6',
+          zIndex: 20,
+          width: '32px',
+          height: '32px',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
         }}
       >
-        <div>SUB-LEVEL FACILITY // SEC-08</div>
-        <div style={{ color: '#FF0A1E', fontWeight: 700 }}>TACTICAL CORRIDOR // PATROL VECTOR</div>
+        {/* Top tick */}
+        <div
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '1px',
+            height: '7px',
+            background: 'rgba(255, 255, 255, 0.75)',
+          }}
+        />
+        {/* Bottom tick */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: 0,
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '1px',
+            height: '7px',
+            background: 'rgba(255, 255, 255, 0.75)',
+          }}
+        />
+        {/* Left tick */}
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            width: '7px',
+            height: '1px',
+            background: 'rgba(255, 255, 255, 0.75)',
+          }}
+        />
+        {/* Right tick */}
+        <div
+          style={{
+            position: 'absolute',
+            right: 0,
+            top: '50%',
+            transform: 'translateY(-50%)',
+            width: '7px',
+            height: '1px',
+            background: 'rgba(255, 255, 255, 0.75)',
+          }}
+        />
+        {/* Center Precision Crimson Pip */}
+        <div
+          style={{
+            width: '2.5px',
+            height: '2.5px',
+            borderRadius: 0,
+            background: '#FF0A1E',
+            boxShadow: '0 0 4px #FF0A1E',
+          }}
+        />
       </div>
 
+      {/* ================================================================ */}
+      {/* STARK HUD: SLIM CRIMSON RED PROGRESS LINE WITH CHECKPOINT POINTS */}
+      {/* ================================================================ */}
       <div
         style={{
           position: 'absolute',
-          bottom: '24px',
-          right: '28px',
-          zIndex: 10,
+          bottom: '36px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          width: 'min(86vw, 440px)',
           pointerEvents: 'none',
-          fontFamily: '"IBM Plex Mono", monospace',
-          color: 'rgba(255, 255, 255, 0.35)',
-          fontSize: '10px',
-          letterSpacing: '1.5px',
+          zIndex: 20,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
         }}
       >
-        DOLLY_TRACK: FIXED // DEPTH: 1400M // FOG_DENSITY: 0.0032
+        {/* Telemetry Header */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            fontFamily: '"IBM Plex Mono", monospace',
+            fontSize: '10px',
+            letterSpacing: '1.5px',
+            color: 'rgba(255, 255, 255, 0.45)',
+          }}
+        >
+          <div>
+            DEPTH <span style={{ color: '#FFFFFF', fontWeight: 700 }}>-{metersTraversed}M</span> / 50.0M
+          </div>
+          <div style={{ color: scrollProgress > 0 ? '#FF0A1E' : 'rgba(255, 255, 255, 0.3)', fontWeight: 700 }}>
+            {scrollProgress >= 0.99 ? '[TERMINAL REACHED]' : '[SCROLL TO ADVANCE]'}
+          </div>
+        </div>
+
+        {/* The Track Container */}
+        <div
+          style={{
+            position: 'relative',
+            width: '100%',
+            height: '2px',
+            background: 'rgba(255, 255, 255, 0.12)',
+            display: 'flex',
+            alignItems: 'center',
+          }}
+        >
+          {/* Active Crimson Fill Line */}
+          <div
+            style={{
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              height: '100%',
+              width: `${scrollProgress * 100}%`,
+              background: '#FF0A1E',
+              boxShadow: '0 0 10px rgba(255, 10, 30, 0.85)',
+              transition: 'width 0.05s linear',
+            }}
+          />
+
+          {/* Discrete Checkpoint Points Along the Line */}
+          {checkpoints.map((pt, idx) => {
+            const isReached = scrollProgress >= pt.fraction - 0.01;
+            return (
+              <div
+                key={idx}
+                style={{
+                  position: 'absolute',
+                  left: `${pt.fraction * 100}%`,
+                  transform: 'translate(-50%, -50%)',
+                  top: '50%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                }}
+              >
+                {/* Checkpoint Dot */}
+                <div
+                  style={{
+                    width: isReached ? '6px' : '4px',
+                    height: isReached ? '6px' : '4px',
+                    borderRadius: 0,
+                    background: isReached ? '#FF0A1E' : 'rgba(255, 255, 255, 0.25)',
+                    boxShadow: isReached ? '0 0 8px #FF0A1E' : 'none',
+                    transition: 'all 0.15s ease-out',
+                  }}
+                />
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Checkpoint Distance Labels */}
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            fontFamily: '"IBM Plex Mono", monospace',
+            fontSize: '8.5px',
+            letterSpacing: '1px',
+            color: 'rgba(255, 255, 255, 0.25)',
+            marginTop: '2px',
+          }}
+        >
+          {checkpoints.map((pt, idx) => (
+            <span
+              key={idx}
+              style={{
+                color: scrollProgress >= pt.fraction - 0.01 ? '#FF0A1E' : 'rgba(255, 255, 255, 0.25)',
+                fontWeight: scrollProgress >= pt.fraction - 0.01 ? 700 : 400,
+                transition: 'color 0.15s ease-out',
+              }}
+            >
+              {pt.label}
+            </span>
+          ))}
+        </div>
       </div>
     </div>
   );
