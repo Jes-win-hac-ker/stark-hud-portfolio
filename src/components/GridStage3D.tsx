@@ -44,18 +44,33 @@ export default function GridStage3D() {
     const startX = -((cols - 1) * step) / 2;
     const startY = ((rows - 1) * step) / 2;
 
+    // --- High-Contrast Cyber Glitch Palette ---
+    const GLITCH_PALETTE: [number, number, number][] = [
+      [1.0, 0.05, 0.35], // Neon Crimson
+      [0.0, 0.95, 1.0],  // Electric Cyan
+      [1.0, 0.90, 0.0],  // Acid Yellow
+      [0.1, 0.35, 1.0],  // Ultra Cobalt
+      [1.0, 0.05, 0.9],  // Glitch Magenta
+      [0.0, 1.0, 0.4],   // Matrix Lime
+      [1.0, 0.45, 0.0],  // Plasma Amber
+      [0.6, 0.1, 1.0],   // Digital Violet
+    ];
+
     // --- Geometry & Custom Shader ---
     const quadGeo = new THREE.PlaneGeometry(cellSize, cellSize);
 
     const vertexShader = `
       attribute float aIntensity;
       attribute float aElevation;
+      attribute vec3 aColor;
       varying vec2 vUv;
       varying float vIntensity;
+      varying vec3 vColor;
 
       void main() {
         vUv = uv;
         vIntensity = aIntensity;
+        vColor = aColor;
         vec3 transformed = position;
         
         // 3D Physical Depth: Subtle Z-lift scaled to ultra-fine grid
@@ -69,20 +84,21 @@ export default function GridStage3D() {
     const fragmentShader = `
       varying vec2 vUv;
       varying float vIntensity;
+      varying vec3 vColor;
 
       void main() {
-        // Strict monochrome: pure white on obsidian black
         // Hairline rectangular border scaled to fine cells
         float borderDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
         float isBorder = step(borderDist, 0.11);
 
-        // Ambient base is very faint (0.03), scaling up to 0.90 when active
-        float borderAlpha = mix(0.03, 0.90, vIntensity);
-        float fillAlpha = mix(0.0, 0.12, vIntensity);
+        // Ambient base is very faint (0.03), scaling up to 0.95 when active
+        float borderAlpha = mix(0.03, 0.95, vIntensity);
+        float fillAlpha = mix(0.0, 0.22, vIntensity);
 
         float alpha = mix(fillAlpha, borderAlpha, isBorder);
 
-        gl_FragColor = vec4(vec3(1.0), alpha);
+        // Render dynamic color (pure white during active, chromatic inversion during glitch, settling to base)
+        gl_FragColor = vec4(vColor, alpha);
       }
     `;
 
@@ -99,16 +115,20 @@ export default function GridStage3D() {
 
     const intensityArray = new Float32Array(totalCount);
     const elevationArray = new Float32Array(totalCount);
+    const colorArray = new Float32Array(totalCount * 3);
 
     const aIntensity = new THREE.InstancedBufferAttribute(intensityArray, 1);
     const aElevation = new THREE.InstancedBufferAttribute(elevationArray, 1);
+    const aColor = new THREE.InstancedBufferAttribute(colorArray, 3);
     aIntensity.setUsage(THREE.DynamicDrawUsage);
     aElevation.setUsage(THREE.DynamicDrawUsage);
+    aColor.setUsage(THREE.DynamicDrawUsage);
 
     quadGeo.setAttribute('aIntensity', aIntensity);
     quadGeo.setAttribute('aElevation', aElevation);
+    quadGeo.setAttribute('aColor', aColor);
 
-    // --- Cell State Management (Asynchronous Random Staggered Decay) ---
+    // --- Cell State Management (Asynchronous Random Staggered Decay + Inverting Glitch) ---
     interface CellState {
       index: number;
       col: number;
@@ -116,9 +136,13 @@ export default function GridStage3D() {
       pos: THREE.Vector3;
       intensity: number;
       elevation: number;
-      holdTimer: number; // ms to remain lit before decay starts
+      holdTimer: number; // ms to remain lit before decay/glitch begins
       decayRate: number; // randomized decay speed
       diagNorm: number;  // normalized distance from top-left for wave
+      glitchStage: 'idle' | 'holding' | 'glitch_color' | 'glitch_invert' | 'decaying';
+      glitchTimer: number;
+      glitchColor: [number, number, number];
+      currentColor: [number, number, number];
     }
 
     const cells: CellState[] = [];
@@ -148,10 +172,17 @@ export default function GridStage3D() {
           holdTimer: 0,
           decayRate: 0.02,
           diagNorm,
+          glitchStage: 'idle',
+          glitchTimer: 0,
+          glitchColor: [1.0, 1.0, 1.0],
+          currentColor: [1.0, 1.0, 1.0],
         });
 
         intensityArray[i] = 0;
         elevationArray[i] = 0;
+        colorArray[i * 3 + 0] = 1.0;
+        colorArray[i * 3 + 1] = 1.0;
+        colorArray[i * 3 + 2] = 1.0;
       }
     }
 
@@ -265,7 +296,7 @@ export default function GridStage3D() {
       // Tight, controlled proximity radius in 3D world units (reduced hovering spread)
       const cursorRadius = 42 + Math.min(speed * 8, 16);
 
-      // 3. Update Individual Cells with Staggered Random Decay
+      // 3. Update Individual Cells with Staggered Random Decay & Inversion Glitch
       for (let i = 0; i < totalCount; i++) {
         const cell = cells[i];
 
@@ -277,9 +308,11 @@ export default function GridStage3D() {
             if (waveStrength > cell.intensity) {
               cell.intensity = waveStrength;
               cell.elevation = waveStrength;
-              // Staggered random hold & decay: each cell decays on its own random timeline!
-              cell.holdTimer = 180 + Math.random() * 800;
-              cell.decayRate = 0.015 + Math.random() * 0.045;
+              cell.currentColor = [1.0, 1.0, 1.0]; // Bright white when wave strikes
+              cell.glitchStage = 'holding';
+              // Staggered random hold & decay
+              cell.holdTimer = 180 + Math.random() * 750;
+              cell.decayRate = 0.018 + Math.random() * 0.045;
             }
           }
         }
@@ -296,28 +329,69 @@ export default function GridStage3D() {
             if (targetCellIntensity > cell.intensity) {
               cell.intensity = targetCellIntensity;
               cell.elevation = targetCellIntensity;
-              // Reset random hold timer with tighter dwell
+              cell.currentColor = [1.0, 1.0, 1.0]; // Bright white on hover
+              cell.glitchStage = 'holding';
               cell.holdTimer = 100 + Math.random() * 450;
               cell.decayRate = 0.022 + Math.random() * 0.045;
             }
           }
         }
 
-        // Handle Asynchronous Staggered Decay
-        if (cell.holdTimer > 0) {
+        // Handle Asynchronous Staggered Decay + Chromatic Inversion Glitch
+        if (cell.glitchStage === 'holding') {
           cell.holdTimer -= delta;
-        } else if (cell.intensity > 0) {
-          // Decays asynchronously at its own unique random rate
+          if (cell.holdTimer <= 0) {
+            // Stage 1: Assign a random high-contrast color before settling
+            const baseCol = GLITCH_PALETTE[Math.floor(Math.random() * GLITCH_PALETTE.length)];
+            cell.glitchColor = [baseCol[0], baseCol[1], baseCol[2]];
+            cell.currentColor = [baseCol[0], baseCol[1], baseCol[2]];
+            cell.glitchTimer = 50 + Math.random() * 60; // 50ms-110ms color twitch
+            cell.glitchStage = 'glitch_color';
+          }
+        } else if (cell.glitchStage === 'glitch_color') {
+          cell.glitchTimer -= delta;
+          if (cell.glitchTimer <= 0) {
+            // Stage 2: Invert the high-contrast color (chromatic negative snap)
+            cell.currentColor = [
+              1.0 - cell.glitchColor[0],
+              1.0 - cell.glitchColor[1],
+              1.0 - cell.glitchColor[2],
+            ];
+            cell.glitchTimer = 40 + Math.random() * 50; // 40ms-90ms inverted negative flash
+            cell.glitchStage = 'glitch_invert';
+          }
+        } else if (cell.glitchStage === 'glitch_invert') {
+          cell.glitchTimer -= delta;
+          if (cell.glitchTimer <= 0) {
+            // Stage 3: Begin settling down
+            cell.glitchStage = 'decaying';
+          }
+        } else if (cell.glitchStage === 'decaying') {
+          // Smoothly extinguish intensity & elevation
           cell.intensity = Math.max(0, cell.intensity - cell.decayRate);
           cell.elevation = Math.max(0, cell.elevation - cell.decayRate);
+
+          // Neutralize color back to monochromatic white as it settles
+          cell.currentColor[0] += (1.0 - cell.currentColor[0]) * 0.2;
+          cell.currentColor[1] += (1.0 - cell.currentColor[1]) * 0.2;
+          cell.currentColor[2] += (1.0 - cell.currentColor[2]) * 0.2;
+
+          if (cell.intensity <= 0) {
+            cell.glitchStage = 'idle';
+            cell.currentColor = [1.0, 1.0, 1.0];
+          }
         }
 
         intensityArray[i] = cell.intensity;
         elevationArray[i] = cell.elevation;
+        colorArray[i * 3 + 0] = cell.currentColor[0];
+        colorArray[i * 3 + 1] = cell.currentColor[1];
+        colorArray[i * 3 + 2] = cell.currentColor[2];
       }
 
       aIntensity.needsUpdate = true;
       aElevation.needsUpdate = true;
+      aColor.needsUpdate = true;
 
       renderer.render(scene, camera);
       animId = requestAnimationFrame(animate);
