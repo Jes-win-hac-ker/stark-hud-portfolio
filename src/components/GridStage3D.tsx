@@ -399,7 +399,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
           { letter: 'W', colOffset: 18 },
           { letter: 'N', colOffset: 30 },
         ],
-        holdMs: 1200,
+        holdMs: 650, // Snappier hold before dissolution
         tiltCameraOnDeactivate: true,
         isFinal: false,
       },
@@ -413,7 +413,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
         cursor2Queue: [
           { letter: 'K', colOffset: 6 },
         ],
-        holdMs: 1000,
+        holdMs: 500,
         tiltCameraOnDeactivate: false,
         isFinal: false,
       },
@@ -427,7 +427,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
         cursor2Queue: [
           { letter: 'E', colOffset: 7 },
         ],
-        holdMs: 900, // Cinematic beat before triggering the Nolan transition
+        holdMs: 450, // Cinematic beat before triggering the transition
         tiltCameraOnDeactivate: false,
         isFinal: false,
       },
@@ -511,7 +511,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
       queueIndex: 0,
       pointIndex: 0,
       lastStepTime: 0,
-      stepDelay: 48,
+      stepDelay: 24, // High-speed cyber typing
       pauseTimer: 0,
       done: false,
     };
@@ -521,7 +521,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
       queueIndex: 0,
       pointIndex: 0,
       lastStepTime: 0,
-      stepDelay: 48,
+      stepDelay: 24, // High-speed cyber typing
       pauseTimer: 0,
       done: false,
     };
@@ -544,7 +544,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
 
     // --- Intro Wave State ---
     const introStartTime = performance.now();
-    const waveDuration = 1800; // ms for the wave to sweep diagonally
+    const waveDuration = 1000; // Snappy diagonal wave sweep (was 1800ms)
     const waveWidth = 0.16;    // breadth of the wavefront
 
     // --- Predictive Pointer Tracking ---
@@ -704,7 +704,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
                 if (cursor1.pointIndex >= glyph.points.length) {
                   cursor1.queueIndex++;
                   cursor1.pointIndex = 0;
-                  cursor1.pauseTimer = 110; // Brief breath before moving to next letter
+                  cursor1.pauseTimer = 45; // Snappy breath before moving to next letter
                   if (cursor1.queueIndex >= cursor1.queue.length) {
                     cursor1.done = true;
                   }
@@ -744,7 +744,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
                 if (cursor2.pointIndex >= glyph.points.length) {
                   cursor2.queueIndex++;
                   cursor2.pointIndex = 0;
-                  cursor2.pauseTimer = 110; // Brief breath before moving to next letter
+                  cursor2.pauseTimer = 45; // Snappy breath before moving to next letter
                   if (cursor2.queueIndex >= cursor2.queue.length) {
                     cursor2.done = true;
                   }
@@ -777,9 +777,9 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
                     cCell.isNameCell = false; // Release hold
                     cCell.glitchStage = 'holding';
                     cCell.targetAngle = 0;    // Unwinds counter-clockwise with bouncy spring back to 0
-                    // Staggered hold and solid glitch dissolution
-                    cCell.holdTimer = 80 + Math.random() * 850;
-                    cCell.decayRate = 0.02 + Math.random() * 0.045;
+                    // Faster staggered hold and solid glitch dissolution
+                    cCell.holdTimer = 40 + Math.random() * 320;
+                    cCell.decayRate = 0.045 + Math.random() * 0.055;
                   }
                 }
 
@@ -796,8 +796,8 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
           }
         } else if (wordSubStage === 'DEACTIVATING') {
           if (currentWord.name !== 'NEX') {
-            // Allow cells to glitch out and camera to glide smoothly to normal view (~1400ms)
-            if (time - stageTimer >= 1400) {
+            // Allow cells to glitch out and camera to glide smoothly to normal view (~700ms)
+            if (time - stageTimer >= 700) {
               currentWordIndex++;
               if (currentWordIndex < WORD_SEQUENCE.length) {
                 const nextWord = WORD_SEQUENCE[currentWordIndex];
@@ -823,7 +823,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
           if (elapsed2 >= beam.startTimeOffset && !beam.arrived) {
             beam.active = true;
             const dir = Math.sign(beam.targetPos - beam.startPos);
-            beam.currentPos += dir * beam.speed * delta * 1.6;
+            beam.currentPos += dir * beam.speed * delta * 2.5;
 
             if ((dir > 0 && beam.currentPos >= beam.targetPos) || (dir < 0 && beam.currentPos <= beam.targetPos)) {
               beam.currentPos = beam.targetPos;
@@ -883,7 +883,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
           }
         }
 
-        if (allArrived || elapsed2 >= 1350) {
+        if (allArrived || elapsed2 >= 850) {
           cinematicPhase = 'ACT3_CONVERGENCE';
           phaseStartTime = time;
         }
@@ -899,7 +899,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
             cell.weldHeat = 1.0;
             cell.currentColor = [1.0, 1.0, 1.0];
             cell.glitchStage = 'glitch_color';
-            cell.glitchTimer = 80;
+            cell.glitchTimer = 60;
           }
         }
 
@@ -907,7 +907,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
         camera.fov = fov + 2.5;
         camera.updateProjectionMatrix();
 
-        if (elapsed3 >= 180) {
+        if (elapsed3 >= 120) {
           cinematicPhase = 'ACT4_ANNEALING';
           phaseStartTime = time;
         }
@@ -916,12 +916,12 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
       // Pre-calculate Act 1 & Act 4 wave properties
       const isAct1 = cinematicPhase === 'ACT1_DISCHARGE';
       const elapsed1 = isAct1 ? time - phaseStartTime : 0;
-      const act1Radius = elapsed1 * 0.95;
+      const act1Radius = elapsed1 * 1.55;
       const act1Breadth = 80;
 
       const isAct4 = cinematicPhase === 'ACT4_ANNEALING';
       const elapsed4 = isAct4 ? time - phaseStartTime : 0;
-      const secWaveRadius = elapsed4 * 1.5;
+      const secWaveRadius = elapsed4 * 2.2;
       const secWaveBreadth = 100;
 
       // Tight, controlled proximity radius in 3D world units (reduced hovering spread)
@@ -1099,7 +1099,7 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
       }
 
       // Act 1 completion check
-      if (isAct1 && elapsed1 >= 1150) {
+      if (isAct1 && elapsed1 >= 750) {
         cinematicPhase = 'ACT2_WELDING';
         phaseStartTime = time;
       }
@@ -1111,10 +1111,10 @@ export default function GridStage3D({ onComplete }: GridStage3DProps) {
         camera.updateProjectionMatrix();
 
         // Smoothly fade the ambient grid lines down to zero as the annealing wave sweeps through
-        const fadeProgress = Math.min(1.0, elapsed4 / 1400);
+        const fadeProgress = Math.min(1.0, elapsed4 / 950);
         customMaterial.uniforms.uAmbientAlpha.value = Math.max(0, 0.03 * (1.0 - fadeProgress));
 
-        if (elapsed4 >= 1550) {
+        if (elapsed4 >= 1100) {
           cinematicPhase = 'SETTLED';
           customMaterial.uniforms.uAmbientAlpha.value = 0.0;
           for (let j = 0; j < totalCount; j++) {
