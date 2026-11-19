@@ -44,8 +44,8 @@ export default function GridStage3D() {
     const startX = -((cols - 1) * step) / 2;
     const startY = ((rows - 1) * step) / 2;
 
-    // --- High-Contrast Cyber Glitch Pairs (Strict: Red, Magenta, White, Cobalt) ---
-    // All matrix greens, purples, violets, and yellows are purged.
+    // --- High-Contrast Cyber Glitch Pairs (Strict: Red, Cobalt, White Only) ---
+    // Zero pink, zero magenta, zero green, zero yellow. Pure Stark Crimson, Cobalt, and White.
     interface GlitchColorPair {
       primary: [number, number, number];
       inverted: [number, number, number];
@@ -53,28 +53,28 @@ export default function GridStage3D() {
 
     const GLITCH_PAIRS: GlitchColorPair[] = [
       {
-        primary: [1.0, 0.05, 0.20],  // Neon Crimson / Red
-        inverted: [0.08, 0.35, 1.0],  // Electric Cobalt
+        primary: [1.0, 0.04, 0.12],  // Pure Stark Crimson / Red
+        inverted: [0.06, 0.35, 1.0],  // Electric Cobalt
       },
       {
-        primary: [1.0, 0.0, 0.80],   // Glitch Magenta
-        inverted: [1.0, 1.0, 1.0],   // Stark White
+        primary: [0.06, 0.35, 1.0],  // Electric Cobalt
+        inverted: [1.0, 0.04, 0.12],  // Pure Stark Crimson / Red
       },
       {
-        primary: [0.08, 0.35, 1.0],  // Electric Cobalt
-        inverted: [1.0, 0.05, 0.20], // Neon Crimson / Red
+        primary: [1.0, 1.0, 1.0],    // Stark White Overdrive
+        inverted: [0.06, 0.35, 1.0], // Electric Cobalt
       },
       {
-        primary: [1.0, 1.0, 1.0],    // Stark White
-        inverted: [0.08, 0.35, 1.0], // Electric Cobalt
+        primary: [1.0, 0.04, 0.12],  // Pure Stark Crimson / Red
+        inverted: [1.0, 1.0, 1.0],   // Stark White Overdrive
       },
       {
-        primary: [0.95, 0.04, 0.14], // Stark Blood Red
-        inverted: [1.0, 0.0, 0.80],  // Glitch Magenta
+        primary: [0.06, 0.35, 1.0],  // Electric Cobalt
+        inverted: [1.0, 1.0, 1.0],   // Stark White Overdrive
       },
       {
-        primary: [1.0, 0.0, 0.80],   // Glitch Magenta
-        inverted: [0.08, 0.35, 1.0], // Electric Cobalt
+        primary: [0.92, 0.02, 0.08], // Deep Blood Red
+        inverted: [0.06, 0.35, 1.0], // Electric Cobalt
       },
     ];
 
