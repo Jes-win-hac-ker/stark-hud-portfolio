@@ -85,14 +85,17 @@ export default function GridStage3D() {
       attribute float aIntensity;
       attribute float aElevation;
       attribute vec3 aColor;
+      attribute float aGlitch;
       varying vec2 vUv;
       varying float vIntensity;
       varying vec3 vColor;
+      varying float vGlitch;
 
       void main() {
         vUv = uv;
         vIntensity = aIntensity;
         vColor = aColor;
+        vGlitch = aGlitch;
         vec3 transformed = position;
         
         // 3D Physical Depth: Subtle Z-lift scaled to ultra-fine grid
@@ -107,6 +110,7 @@ export default function GridStage3D() {
       varying vec2 vUv;
       varying float vIntensity;
       varying vec3 vColor;
+      varying float vGlitch;
 
       void main() {
         // Hairline rectangular border scaled to fine cells
@@ -116,10 +120,14 @@ export default function GridStage3D() {
         // Ambient base is very faint (0.03), scaling up to 0.95 when active
         float borderAlpha = mix(0.03, 0.95, vIntensity);
         float fillAlpha = mix(0.0, 0.22, vIntensity);
+        float wireAlpha = mix(fillAlpha, borderAlpha, isBorder);
 
-        float alpha = mix(fillAlpha, borderAlpha, isBorder);
+        // Solid fill-in during glitch: entire tile fills 100% opaque
+        float alpha = mix(wireAlpha, 1.0, vGlitch);
+        if (vGlitch > 0.01) {
+          alpha = min(1.0, vIntensity * 1.5);
+        }
 
-        // Render dynamic color (pure white during active, chromatic inversion during glitch, settling to base)
         gl_FragColor = vec4(vColor, alpha);
       }
     `;
@@ -138,17 +146,22 @@ export default function GridStage3D() {
     const intensityArray = new Float32Array(totalCount);
     const elevationArray = new Float32Array(totalCount);
     const colorArray = new Float32Array(totalCount * 3);
+    const glitchArray = new Float32Array(totalCount);
 
     const aIntensity = new THREE.InstancedBufferAttribute(intensityArray, 1);
     const aElevation = new THREE.InstancedBufferAttribute(elevationArray, 1);
     const aColor = new THREE.InstancedBufferAttribute(colorArray, 3);
+    const aGlitch = new THREE.InstancedBufferAttribute(glitchArray, 1);
+
     aIntensity.setUsage(THREE.DynamicDrawUsage);
     aElevation.setUsage(THREE.DynamicDrawUsage);
     aColor.setUsage(THREE.DynamicDrawUsage);
+    aGlitch.setUsage(THREE.DynamicDrawUsage);
 
     quadGeo.setAttribute('aIntensity', aIntensity);
     quadGeo.setAttribute('aElevation', aElevation);
     quadGeo.setAttribute('aColor', aColor);
+    quadGeo.setAttribute('aGlitch', aGlitch);
 
     // --- Cell State Management (Asynchronous Random Staggered Decay + Inverting Glitch) ---
     interface CellState {
@@ -412,11 +425,21 @@ export default function GridStage3D() {
         colorArray[i * 3 + 0] = cell.currentColor[0];
         colorArray[i * 3 + 1] = cell.currentColor[1];
         colorArray[i * 3 + 2] = cell.currentColor[2];
+
+        // 100% Solid fill during glitch phase
+        let isGlitch = 0;
+        if (cell.glitchStage === 'glitch_color' || cell.glitchStage === 'glitch_invert') {
+          isGlitch = 1.0;
+        } else if (cell.glitchStage === 'decaying') {
+          isGlitch = Math.min(1.0, cell.intensity * 1.5);
+        }
+        glitchArray[i] = isGlitch;
       }
 
       aIntensity.needsUpdate = true;
       aElevation.needsUpdate = true;
       aColor.needsUpdate = true;
+      aGlitch.needsUpdate = true;
 
       renderer.render(scene, camera);
       animId = requestAnimationFrame(animate);
