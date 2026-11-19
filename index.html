@@ -46,16 +46,49 @@
             color: var(--hud-void-bg);
         }
 
-        #hud-canvas {
+        #hud-stage {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 0;
+            display: block;
+        }
+
+        #hud-overlay {
+            position: relative;
+            z-index: 10;
             width: 100%;
             min-height: 100vh;
-            position: relative;
+            pointer-events: auto;
         }
     </style>
 </head>
 <body>
-    <div id="hud-canvas">
-        <!-- Clean Slate Canvas: Ready for step-by-step modular assembly -->
+    <!-- Layer 1: Hardware-accelerated blank canvas stage (2D / WebGL / Three.js) -->
+    <canvas id="hud-stage"></canvas>
+
+    <!-- Layer 2: Stark HUD DOM Overlay for UI modules -->
+    <div id="hud-overlay">
+        <!-- Clean Slate: Ready for components -->
     </div>
+
+    <script>
+        const canvas = document.getElementById('hud-stage');
+        const ctx = canvas.getContext('2d');
+
+        function resize() {
+            const dpr = window.devicePixelRatio || 1;
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = window.innerHeight + 'px';
+            ctx.scale(dpr, dpr);
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+    </script>
 </body>
 </html>
