@@ -22,10 +22,10 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     const scene = new THREE.Scene();
     const smokeColor = 0x0c0e14; // Dense slate-smoke atmospheric tone
     scene.background = new THREE.Color(smokeColor);
-    // Linear tactical smoke fog: 0% fog in user's immediate personal space (near=35 units / ~3.5m),
-    // then rapidly builds up into thick tactical smoke bomb smog at distance (far=145 units / ~14.5m).
-    // Eliminates any up-close cataract / milky lens effect.
-    scene.fog = new THREE.Fog(smokeColor, 35, 145);
+    // Linear tactical smoke fog: reduced smoke intensity by 50%
+    // 0% fog in user's immediate personal space (near=40 units / ~4m),
+    // softly building up to atmospheric smoke at distance (far=260 units / ~26m).
+    scene.fog = new THREE.Fog(smokeColor, 40, 260);
 
     const fov = 55;
     const camera = new THREE.PerspectiveCamera(
@@ -393,7 +393,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     scene.add(hazardStripe);
 
     // =========================================================================
-    // 2.8 BILLOWING TACTICAL SMOKE BOMB PARTICLES (Natural Convection)
+    // 2.8 BILLOWING TACTICAL SMOKE PARTICLES (Reduced by 50%)
     // =========================================================================
     const createSmokeTexture = () => {
       const s = 128;
@@ -402,9 +402,9 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       cv.height = s;
       const cx = cv.getContext('2d')!;
       const gr = cx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-      gr.addColorStop(0, 'rgba(165, 180, 200, 0.42)');
-      gr.addColorStop(0.35, 'rgba(125, 140, 160, 0.24)');
-      gr.addColorStop(0.75, 'rgba(70, 80, 95, 0.08)');
+      gr.addColorStop(0, 'rgba(165, 180, 200, 0.22)');
+      gr.addColorStop(0.35, 'rgba(125, 140, 160, 0.12)');
+      gr.addColorStop(0.75, 'rgba(70, 80, 95, 0.04)');
       gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
       cx.fillStyle = gr;
       cx.fillRect(0, 0, s, s);
@@ -413,19 +413,18 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     };
 
     const smokeTex = createSmokeTexture();
-    const smokeCount = 260;
+    const smokeCount = 160;
     const smokeGeo = new THREE.BufferGeometry();
     const smokePositions = new Float32Array(smokeCount * 3);
     const smokeOffsets = new Float32Array(smokeCount);
 
     for (let i = 0; i < smokeCount; i++) {
       smokePositions[i * 3] = (Math.random() - 0.5) * (hallwayWidth - 8);
-      // Realistic smoke convection: accumulates along floor and ceiling, leaving eye-level clear up-close
+      // Realistic smoke convection: accumulates along floor and ceiling
       const isFloor = Math.random() > 0.5;
       smokePositions[i * 3 + 1] = isFloor
         ? -halfHeight + 6 + Math.random() * 12
         : halfHeight - 6 - Math.random() * 14;
-      // Start in mid-ground corridor, never right on the user's lens
       smokePositions[i * 3 + 2] = -15 - Math.random() * 460;
       smokeOffsets[i] = Math.random() * Math.PI * 2;
     }
@@ -434,9 +433,9 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
 
     const smokeMat = new THREE.PointsMaterial({
       map: smokeTex,
-      size: 46,
+      size: 38,
       transparent: true,
-      opacity: 0.35,
+      opacity: 0.18,
       depthWrite: false,
       blending: THREE.NormalBlending,
       color: 0x8a98a8,
