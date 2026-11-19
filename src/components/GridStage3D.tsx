@@ -1,8 +1,14 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 
-export default function GridStage3D() {
+interface GridStage3DProps {
+  onComplete?: () => void;
+}
+
+export default function GridStage3D({ onComplete }: GridStage3DProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
 
   useEffect(() => {
     const container = mountRef.current;
@@ -443,6 +449,7 @@ export default function GridStage3D() {
     let cinematicPhase: CinematicPhase = 'IDLE';
     let phaseStartTime = 0;
     let camKickZ = 0;
+    let hasTriggeredComplete = false;
 
     interface WeldingBeam {
       isVertical: boolean;
@@ -1123,6 +1130,11 @@ export default function GridStage3D() {
           camKickZ = 0;
           camera.fov = fov;
           camera.updateProjectionMatrix();
+
+          if (!hasTriggeredComplete) {
+            hasTriggeredComplete = true;
+            onCompleteRef.current?.();
+          }
         }
       } else if (cinematicPhase === 'SETTLED') {
         // Enforce 100% clean blank slate (zero grid lines, pure obsidian void)
