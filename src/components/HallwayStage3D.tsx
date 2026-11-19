@@ -17,7 +17,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     // --- Scene, Camera, Renderer ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x050505);
-    scene.fog = new THREE.FogExp2(0x050505, 0.0032);
+    scene.fog = new THREE.FogExp2(0x050505, 0.0011);
 
     const fov = 55;
     const camera = new THREE.PerspectiveCamera(
@@ -36,7 +36,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.38;
     container.appendChild(renderer.domElement);
 
     // =========================================================================
@@ -51,8 +51,8 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       diffCanvas.height = size;
       const dctx = diffCanvas.getContext('2d')!;
 
-      // Base concrete tone
-      dctx.fillStyle = '#222328';
+      // Base concrete tone - elevated baseline luminance for crisp visibility
+      dctx.fillStyle = '#424652';
       dctx.fillRect(0, 0, size, size);
 
       // Multi-frequency noise & speckles
@@ -196,11 +196,11 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     const wallMaterial = new THREE.MeshStandardMaterial({
       map: diffTex,
       normalMap: normTex,
-      normalScale: new THREE.Vector2(0.85, 0.85),
+      normalScale: new THREE.Vector2(0.95, 0.95),
       roughnessMap: roughTex,
-      roughness: 0.88,
-      metalness: 0.12,
-      color: 0x90949c,
+      roughness: 0.72,
+      metalness: 0.1,
+      color: 0xc8cdd6,
     });
 
     // 2.1 Left Wall (Brutalist Concrete)
@@ -230,10 +230,10 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     const floorMat = new THREE.MeshStandardMaterial({
       map: floorTex,
       normalMap: floorNorm,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      roughness: 0.65,
-      metalness: 0.25,
-      color: 0x757880,
+      normalScale: new THREE.Vector2(0.8, 0.8),
+      roughness: 0.52,
+      metalness: 0.28,
+      color: 0x98a0ac,
     });
     const floorGeo = new THREE.PlaneGeometry(hallwayWidth, hallwayDepth, 1, 1);
     const floor = new THREE.Mesh(floorGeo, floorMat);
@@ -388,11 +388,16 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     // =========================================================================
     // 3. LIGHTING (Fluorescent Fixtures, Starter Ballast Flicker, Crimson Beacon)
     // =========================================================================
-    // Ambient Light (deep moody underexposure)
-    const ambientLight = new THREE.AmbientLight(0x060608, 0.05);
+    // Ambient Light - cool industrial slate tone for rich baseline visibility
+    const ambientLight = new THREE.AmbientLight(0x283244, 0.3);
     scene.add(ambientLight);
 
-    // Overhead Fluorescent Fixtures Array
+    // Directional overhead down-fill along the corridor
+    const downFill = new THREE.DirectionalLight(0xdde5f0, 0.0);
+    downFill.position.set(0, halfHeight, -200);
+    scene.add(downFill);
+
+    // Overhead Fluorescent Fixtures Array (Dense spacing every 100 units)
     interface FluorescentUnit {
       group: THREE.Group;
       light: THREE.PointLight;
@@ -403,15 +408,16 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     }
 
     const fluorescentUnits: FluorescentUnit[] = [];
-    const lightZPositions = [0, -220, -460, -700, -940];
+    // 14 high-density fluorescent fixtures spanning from entrance to blast door
+    const lightZPositions = [60, -40, -140, -240, -340, -440, -540, -640, -740, -840, -940, -1040, -1140, -1240];
 
     const fixtureBoxGeo = new THREE.BoxGeometry(16, 2.5, 36);
     const fixtureHousingMat = new THREE.MeshStandardMaterial({
-      color: 0x121216,
-      roughness: 0.7,
-      metalness: 0.6,
+      color: 0x16171b,
+      roughness: 0.6,
+      metalness: 0.7,
     });
-    const tubeGeo = new THREE.CylinderGeometry(0.75, 0.75, 30, 8);
+    const tubeGeo = new THREE.CylinderGeometry(0.85, 0.85, 30, 8);
     tubeGeo.rotateX(Math.PI / 2);
 
     lightZPositions.forEach((zPos, index) => {
@@ -429,10 +435,10 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       tube.position.y = -1.5;
       group.add(tube);
 
-      // Point Light with soft inverse-square falloff
-      const pointLight = new THREE.PointLight(0xe8ecf2, 0.0, 180, 1.8);
+      // High-intensity Point Light with wide coverage
+      const pointLight = new THREE.PointLight(0xf2f6fc, 0.0, 360, 1.25);
       pointLight.position.set(0, -5, 0);
-      pointLight.castShadow = index < 3; // Enable shadows on first 3 lights for performance
+      pointLight.castShadow = index < 4; // Enable soft shadows on foreground fixtures
       pointLight.shadow.mapSize.width = 512;
       pointLight.shadow.mapSize.height = 512;
       pointLight.shadow.bias = -0.003;
@@ -444,18 +450,18 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
         group,
         light: pointLight,
         tubeMesh: tube,
-        baseIntensity: 1.45,
+        baseIntensity: 3.6,
         z: zPos,
-        isFaulty: index === 2, // 3rd tube down the hall has dying ballast
+        isFaulty: index === 3 || index === 8, // Intermittent micro-flicker on faulty fixtures
       });
     });
 
     // Distant Blood-Red Emergency Beacon at the far blast door
-    const beaconLight = new THREE.PointLight(0xff0a1e, 0.0, 320, 2.0);
-    beaconLight.position.set(0, -halfHeight + 12, -hallwayDepth + 120);
+    const beaconLight = new THREE.PointLight(0xff0a1e, 0.0, 380, 1.6);
+    beaconLight.position.set(0, -halfHeight + 14, -hallwayDepth + 120);
     scene.add(beaconLight);
 
-    const beaconGeo = new THREE.SphereGeometry(3, 16, 16);
+    const beaconGeo = new THREE.SphereGeometry(3.5, 16, 16);
     const beaconMat = new THREE.MeshBasicMaterial({ color: 0xff0a1e });
     const beaconMesh = new THREE.Mesh(beaconGeo, beaconMat);
     beaconMesh.position.copy(beaconLight.position);
@@ -485,48 +491,49 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
         powerFactor = 0.0;
       } else if (elapsed < 420) {
         // 1st spark
-        powerFactor = 0.25;
+        powerFactor = 0.3;
       } else if (elapsed < 540) {
         // Pause in dark
         powerFactor = 0.0;
       } else if (elapsed < 630) {
         // 2nd rapid stutter spark
-        powerFactor = 0.65;
+        powerFactor = 0.7;
       } else if (elapsed < 710) {
         // Dip
-        powerFactor = 0.1;
+        powerFactor = 0.15;
       } else if (elapsed < 880) {
         // Strong ignition surge
-        powerFactor = 0.9;
+        powerFactor = 0.95;
       } else {
         // Stable fluorescent glow
         globalIgnited = true;
         powerFactor = 1.0;
       }
 
-      // Update ambient light
-      ambientLight.intensity = 0.03 + powerFactor * 0.12;
+      // Update ambient light and down-fill with high baseline visibility
+      ambientLight.intensity = 0.12 + powerFactor * 0.65;
+      downFill.intensity = powerFactor * 0.45;
 
       // Update each fluorescent light
       fluorescentUnits.forEach((unit) => {
         let flicker = powerFactor;
 
-        // Dying tube micro-flicker on 3rd fixture
+        // Dying tube micro-flicker on faulty fixtures
         if (globalIgnited && unit.isFaulty) {
-          if (Math.random() > 0.94) {
-            flicker = 0.25 + Math.random() * 0.4;
+          if (Math.random() > 0.93) {
+            flicker = 0.35 + Math.random() * 0.45;
           } else if (Math.random() > 0.985) {
-            flicker = 0.05;
+            flicker = 0.1;
           }
         }
 
         unit.light.intensity = unit.baseIntensity * flicker;
 
         const tubeMat = unit.tubeMesh.material as THREE.MeshBasicMaterial;
-        if (flicker > 0.1) {
-          tubeMat.color.setRGB(0.92 * flicker, 0.95 * flicker, 1.0 * flicker);
+        if (flicker > 0.08) {
+          tubeMat.color.setRGB(1.0 * flicker, 1.0 * flicker, 1.0 * flicker);
         } else {
-          tubeMat.color.setRGB(0.04, 0.04, 0.05);
+          tubeMat.color.setRGB(0.06, 0.06, 0.08);
         }
       });
 
