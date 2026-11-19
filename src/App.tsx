@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import GridStage3D from './components/GridStage3D';
 import RulerStatusBar from './components/RulerStatusBar';
+import TopRulerStatusBar from './components/TopRulerStatusBar';
 
 export default function App() {
   const [introSettled, setIntroSettled] = useState(false);
@@ -21,7 +22,10 @@ export default function App() {
           pointerEvents: 'none',
         }}
       >
-        {/* Left-side Tactical Ruler Status Bar */}
+        {/* Top Horizontal Tactical Ruler */}
+        <TopRulerStatusBar visible={introSettled} />
+
+        {/* Right-side Vertical Tactical Ruler Status Bar */}
         <RulerStatusBar visible={introSettled} />
       </div>
     </div>
