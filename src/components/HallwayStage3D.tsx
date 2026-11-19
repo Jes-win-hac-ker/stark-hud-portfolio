@@ -21,8 +21,8 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     // --- Scene, Camera, Renderer ---
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x050505);
-    // Fog scaled for 50m corridor: crisp foreground, atmospheric vanishing point at blast door
-    scene.fog = new THREE.FogExp2(0x050505, 0.0022);
+    // Fog scaled for 50m corridor: increased fogginess by 50% (0.0022 -> 0.0033)
+    scene.fog = new THREE.FogExp2(0x050505, 0.0033);
 
     const fov = 55;
     const camera = new THREE.PerspectiveCamera(
