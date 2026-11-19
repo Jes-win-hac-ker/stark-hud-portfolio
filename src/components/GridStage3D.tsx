@@ -44,16 +44,38 @@ export default function GridStage3D() {
     const startX = -((cols - 1) * step) / 2;
     const startY = ((rows - 1) * step) / 2;
 
-    // --- High-Contrast Cyber Glitch Palette ---
-    const GLITCH_PALETTE: [number, number, number][] = [
-      [1.0, 0.05, 0.35], // Neon Crimson
-      [0.0, 0.95, 1.0],  // Electric Cyan
-      [1.0, 0.90, 0.0],  // Acid Yellow
-      [0.1, 0.35, 1.0],  // Ultra Cobalt
-      [1.0, 0.05, 0.9],  // Glitch Magenta
-      [0.0, 1.0, 0.4],   // Matrix Lime
-      [1.0, 0.45, 0.0],  // Plasma Amber
-      [0.6, 0.1, 1.0],   // Digital Violet
+    // --- High-Contrast Cyber Glitch Pairs (Zero Yellow, Zero Blue) ---
+    // Every primary color and its inverted counterpart strictly excludes blue and yellow tones.
+    interface GlitchColorPair {
+      primary: [number, number, number];
+      inverted: [number, number, number];
+    }
+
+    const GLITCH_PAIRS: GlitchColorPair[] = [
+      {
+        primary: [1.0, 0.05, 0.3],   // Neon Crimson
+        inverted: [0.08, 0.98, 0.35], // Matrix Emerald
+      },
+      {
+        primary: [1.0, 0.0, 0.75],   // Glitch Magenta / Hot Pink
+        inverted: [0.05, 1.0, 0.25],  // Phosphor Lime
+      },
+      {
+        primary: [0.05, 1.0, 0.35],  // Matrix Green
+        inverted: [1.0, 0.05, 0.8],  // Electric Magenta
+      },
+      {
+        primary: [0.95, 0.08, 0.18], // Stark Red
+        inverted: [0.2, 0.2, 0.25],  // Stealth Dark Silver / Smoke
+      },
+      {
+        primary: [1.0, 0.15, 0.55],  // Vivid Fuchsia
+        inverted: [0.08, 0.85, 0.4],  // Mint Green
+      },
+      {
+        primary: [1.0, 1.0, 1.0],    // Stark White Overdrive
+        inverted: [0.12, 0.12, 0.14],// Obsidian Invert
+      },
     ];
 
     // --- Geometry & Custom Shader ---
@@ -142,6 +164,7 @@ export default function GridStage3D() {
       glitchStage: 'idle' | 'holding' | 'glitch_color' | 'glitch_invert' | 'decaying';
       glitchTimer: number;
       glitchColor: [number, number, number];
+      glitchInvertColor: [number, number, number];
       currentColor: [number, number, number];
     }
 
@@ -175,6 +198,7 @@ export default function GridStage3D() {
           glitchStage: 'idle',
           glitchTimer: 0,
           glitchColor: [1.0, 1.0, 1.0],
+          glitchInvertColor: [1.0, 1.0, 1.0],
           currentColor: [1.0, 1.0, 1.0],
         });
 
@@ -337,25 +361,26 @@ export default function GridStage3D() {
           }
         }
 
-        // Handle Asynchronous Staggered Decay + Chromatic Inversion Glitch
+        // Handle Asynchronous Staggered Decay + Chromatic Inversion Glitch (Zero Yellow, Zero Blue)
         if (cell.glitchStage === 'holding') {
           cell.holdTimer -= delta;
           if (cell.holdTimer <= 0) {
-            // Stage 1: Assign a random high-contrast color before settling
-            const baseCol = GLITCH_PALETTE[Math.floor(Math.random() * GLITCH_PALETTE.length)];
-            cell.glitchColor = [baseCol[0], baseCol[1], baseCol[2]];
-            cell.currentColor = [baseCol[0], baseCol[1], baseCol[2]];
+            // Stage 1: Assign a random high-contrast color (Crimson / Magenta / Emerald / White)
+            const pair = GLITCH_PAIRS[Math.floor(Math.random() * GLITCH_PAIRS.length)];
+            cell.glitchColor = [pair.primary[0], pair.primary[1], pair.primary[2]];
+            cell.glitchInvertColor = [pair.inverted[0], pair.inverted[1], pair.inverted[2]];
+            cell.currentColor = [pair.primary[0], pair.primary[1], pair.primary[2]];
             cell.glitchTimer = 50 + Math.random() * 60; // 50ms-110ms color twitch
             cell.glitchStage = 'glitch_color';
           }
         } else if (cell.glitchStage === 'glitch_color') {
           cell.glitchTimer -= delta;
           if (cell.glitchTimer <= 0) {
-            // Stage 2: Invert the high-contrast color (chromatic negative snap)
+            // Stage 2: Snap to inverted counterpart (also strictly non-blue, non-yellow)
             cell.currentColor = [
-              1.0 - cell.glitchColor[0],
-              1.0 - cell.glitchColor[1],
-              1.0 - cell.glitchColor[2],
+              cell.glitchInvertColor[0],
+              cell.glitchInvertColor[1],
+              cell.glitchInvertColor[2],
             ];
             cell.glitchTimer = 40 + Math.random() * 50; // 40ms-90ms inverted negative flash
             cell.glitchStage = 'glitch_invert';
