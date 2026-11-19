@@ -12,46 +12,38 @@ export default function App() {
     const drawGrid = (width: number, height: number) => {
       ctx.clearRect(0, 0, width, height);
 
-      const gridSize = 48; // 48px grid pitch
-      const majorStep = 4; // Major sector every 192px
-      const tick = 3;
+      const gridSize = 40; // 40px grid pitch
+      const majorStep = 4; // Major intersection every 160px
+      const minorTick = 2.5; // Shortened tick span: 5px
+      const majorTick = 5;   // Major tick span: 10px
 
-      // Minor grid lines
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.035)';
+
+      // Minor shortened crosshair ticks
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.beginPath();
       for (let x = 0; x <= width; x += gridSize) {
-        ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, height);
-      }
-      for (let y = 0; y <= height; y += gridSize) {
-        ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(width, y + 0.5);
-      }
-      ctx.stroke();
-
-      // Major grid lines
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
-      ctx.beginPath();
-      for (let x = 0; x <= width; x += gridSize * majorStep) {
-        ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, height);
-      }
-      for (let y = 0; y <= height; y += gridSize * majorStep) {
-        ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(width, y + 0.5);
+        for (let y = 0; y <= height; y += gridSize) {
+          // Skip drawing minor tick where major tick will sit
+          if (x % (gridSize * majorStep) === 0 && y % (gridSize * majorStep) === 0) continue;
+          
+          ctx.moveTo(x - minorTick + 0.5, y + 0.5);
+          ctx.lineTo(x + minorTick + 0.5, y + 0.5);
+          ctx.moveTo(x + 0.5, y - minorTick + 0.5);
+          ctx.lineTo(x + 0.5, y + minorTick + 0.5);
+        }
       }
       ctx.stroke();
 
-      // Sharp '+' crosshair marks at major intersections
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+      // Major shortened crosshair reticles
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
       ctx.beginPath();
       for (let x = 0; x <= width; x += gridSize * majorStep) {
         for (let y = 0; y <= height; y += gridSize * majorStep) {
-          ctx.moveTo(x - tick + 0.5, y + 0.5);
-          ctx.lineTo(x + tick + 0.5, y + 0.5);
-          ctx.moveTo(x + 0.5, y - tick + 0.5);
-          ctx.lineTo(x + 0.5, y + tick + 0.5);
+          ctx.moveTo(x - majorTick + 0.5, y + 0.5);
+          ctx.lineTo(x + majorTick + 0.5, y + 0.5);
+          ctx.moveTo(x + 0.5, y - majorTick + 0.5);
+          ctx.lineTo(x + 0.5, y + majorTick + 0.5);
         }
       }
       ctx.stroke();

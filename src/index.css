@@ -1,13 +1,13 @@
 :root {
-  /* Stark HUD Arc Reactor (Cyan) Primary Tokens */
-  --hud-void-bg: #05070B;
-  --hud-void-plate: #0C121B;
-  --hud-accent: #38BDF8;
-  --hud-accent-glow: rgba(56, 189, 248, 0.15);
-  --hud-text-primary: #F8FAFC;
-  --hud-text-muted: #8B949E;
-  --hud-border: rgba(56, 189, 248, 0.34);
-  --hud-border-focus: rgba(56, 189, 248, 0.85);
+  /* Stark HUD Stealth Monochrome Tokens */
+  --hud-void-bg: #050505;
+  --hud-void-plate: #0d0d0d;
+  --hud-accent: #FFFFFF;
+  --hud-accent-glow: rgba(255, 255, 255, 0.1);
+  --hud-text-primary: #FFFFFF;
+  --hud-text-muted: #888888;
+  --hud-border: rgba(255, 255, 255, 0.2);
+  --hud-border-focus: rgba(255, 255, 255, 0.75);
 
   /* Stark Invariant: Strict 0px Radius */
   --hud-radius: 0px;
