@@ -122,6 +122,7 @@ export default function GridStage3D() {
     `;
 
     const fragmentShader = `
+      uniform float uAmbientAlpha;
       varying vec2 vUv;
       varying float vIntensity;
       varying vec3 vColor;
@@ -135,8 +136,8 @@ export default function GridStage3D() {
         float borderDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
         float isBorder = step(borderDist, borderThickness);
 
-        // Ambient base is very faint (0.03), scaling up to 0.95 when active/welded
-        float borderAlpha = mix(0.03, 0.98, effIntensity);
+        // Ambient base scales with uAmbientAlpha (fades to 0.0 after transition)
+        float borderAlpha = mix(uAmbientAlpha, 0.98, effIntensity);
         float fillAlpha = mix(0.0, 0.40, max(vIntensity * 0.22, vWeld * 0.45));
         float wireAlpha = mix(fillAlpha, borderAlpha, isBorder);
 
@@ -144,6 +145,11 @@ export default function GridStage3D() {
         float alpha = mix(wireAlpha, 1.0, max(vGlitch, vWeld * 0.7));
         if (vGlitch > 0.01) {
           alpha = min(1.0, vIntensity * 1.5);
+        }
+
+        // When cell is unactivated, ensure it strictly follows ambient alpha
+        if (effIntensity < 0.001 && vGlitch < 0.001) {
+          alpha = uAmbientAlpha * isBorder;
         }
 
         // Thermal weld seam glow: Crimson Red to blinding Stark White
@@ -155,6 +161,9 @@ export default function GridStage3D() {
     `;
 
     const customMaterial = new THREE.ShaderMaterial({
+      uniforms: {
+        uAmbientAlpha: { value: 0.03 },
+      },
       vertexShader,
       fragmentShader,
       transparent: true,
@@ -933,8 +942,8 @@ export default function GridStage3D() {
           }
         }
 
-        // Trigger B: Cursor Proximity in 3D (only active when not in cinematic transition)
-        if (isHovering && (cinematicPhase === 'IDLE' || cinematicPhase === 'SETTLED')) {
+        // Trigger B: Cursor Proximity in 3D (only active during initial stages, disabled after settling into blank canvas)
+        if (isHovering && cinematicPhase === 'IDLE') {
           const dx = cell.pos.x - intersectionPoint.x;
           const dy = cell.pos.y - intersectionPoint.y;
           const dist = Math.hypot(dx, dy);
@@ -1094,8 +1103,13 @@ export default function GridStage3D() {
         camera.fov += (fov - camera.fov) * 0.08;
         camera.updateProjectionMatrix();
 
+        // Smoothly fade the ambient grid lines down to zero as the annealing wave sweeps through
+        const fadeProgress = Math.min(1.0, elapsed4 / 1400);
+        customMaterial.uniforms.uAmbientAlpha.value = Math.max(0, 0.03 * (1.0 - fadeProgress));
+
         if (elapsed4 >= 1550) {
           cinematicPhase = 'SETTLED';
+          customMaterial.uniforms.uAmbientAlpha.value = 0.0;
           for (let j = 0; j < totalCount; j++) {
             cells[j].angle = 0;
             cells[j].targetAngle = 0;
@@ -1110,6 +1124,9 @@ export default function GridStage3D() {
           camera.fov = fov;
           camera.updateProjectionMatrix();
         }
+      } else if (cinematicPhase === 'SETTLED') {
+        // Enforce 100% clean blank slate (zero grid lines, pure obsidian void)
+        customMaterial.uniforms.uAmbientAlpha.value = 0.0;
       }
 
       aIntensity.needsUpdate = true;
