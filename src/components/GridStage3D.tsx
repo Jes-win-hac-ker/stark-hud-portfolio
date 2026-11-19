@@ -88,16 +88,19 @@ export default function GridStage3D() {
       attribute vec3 aColor;
       attribute float aGlitch;
       attribute float aAngle;
+      attribute float aWeld;
       varying vec2 vUv;
       varying float vIntensity;
       varying vec3 vColor;
       varying float vGlitch;
+      varying float vWeld;
 
       void main() {
         vUv = uv;
         vIntensity = aIntensity;
         vColor = aColor;
         vGlitch = aGlitch;
+        vWeld = aWeld;
         vec3 transformed = position;
         
         // Directional kinetic rotor: 2D rotation with bouncy spring
@@ -106,8 +109,8 @@ export default function GridStage3D() {
         mat2 rot = mat2(cA, -sA, sA, cA);
         transformed.xy = rot * transformed.xy;
 
-        // Physically scale up activated cells (bigger footprint when lit)
-        float scaleFactor = 1.0 + aIntensity * 0.38;
+        // Physically scale up activated & welded cells (welding expands to eliminate the 2px gap)
+        float scaleFactor = 1.0 + aIntensity * 0.38 + aWeld * 0.18;
         transformed.xy *= scaleFactor;
 
         // 3D Physical Depth: Subtle Z-lift scaled to ultra-fine grid
@@ -123,25 +126,31 @@ export default function GridStage3D() {
       varying float vIntensity;
       varying vec3 vColor;
       varying float vGlitch;
+      varying float vWeld;
 
       void main() {
-        // Thicker, bolder border lines when activated
-        float borderThickness = mix(0.10, 0.16, vIntensity);
+        // Thicker, bolder border lines when activated or welded
+        float effIntensity = max(vIntensity, vWeld);
+        float borderThickness = mix(0.10, 0.18, effIntensity);
         float borderDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
         float isBorder = step(borderDist, borderThickness);
 
-        // Ambient base is very faint (0.03), scaling up to 0.95 when active
-        float borderAlpha = mix(0.03, 0.95, vIntensity);
-        float fillAlpha = mix(0.0, 0.22, vIntensity);
+        // Ambient base is very faint (0.03), scaling up to 0.95 when active/welded
+        float borderAlpha = mix(0.03, 0.98, effIntensity);
+        float fillAlpha = mix(0.0, 0.40, max(vIntensity * 0.22, vWeld * 0.45));
         float wireAlpha = mix(fillAlpha, borderAlpha, isBorder);
 
-        // Solid fill-in during glitch: entire tile fills 100% opaque
-        float alpha = mix(wireAlpha, 1.0, vGlitch);
+        // Solid fill-in during glitch or extreme weld heat
+        float alpha = mix(wireAlpha, 1.0, max(vGlitch, vWeld * 0.7));
         if (vGlitch > 0.01) {
           alpha = min(1.0, vIntensity * 1.5);
         }
 
-        gl_FragColor = vec4(vColor, alpha);
+        // Thermal weld seam glow: Crimson Red to blinding Stark White
+        vec3 thermalColor = mix(vec3(1.0, 0.04, 0.12), vec3(1.0, 1.0, 1.0), vWeld * vWeld);
+        vec3 finalColor = mix(vColor, thermalColor, min(1.0, vWeld * 1.2));
+
+        gl_FragColor = vec4(finalColor, alpha);
       }
     `;
 
@@ -161,24 +170,28 @@ export default function GridStage3D() {
     const colorArray = new Float32Array(totalCount * 3);
     const glitchArray = new Float32Array(totalCount);
     const angleArray = new Float32Array(totalCount);
+    const weldArray = new Float32Array(totalCount);
 
     const aIntensity = new THREE.InstancedBufferAttribute(intensityArray, 1);
     const aElevation = new THREE.InstancedBufferAttribute(elevationArray, 1);
     const aColor = new THREE.InstancedBufferAttribute(colorArray, 3);
     const aGlitch = new THREE.InstancedBufferAttribute(glitchArray, 1);
     const aAngle = new THREE.InstancedBufferAttribute(angleArray, 1);
+    const aWeld = new THREE.InstancedBufferAttribute(weldArray, 1);
 
     aIntensity.setUsage(THREE.DynamicDrawUsage);
     aElevation.setUsage(THREE.DynamicDrawUsage);
     aColor.setUsage(THREE.DynamicDrawUsage);
     aGlitch.setUsage(THREE.DynamicDrawUsage);
     aAngle.setUsage(THREE.DynamicDrawUsage);
+    aWeld.setUsage(THREE.DynamicDrawUsage);
 
     quadGeo.setAttribute('aIntensity', aIntensity);
     quadGeo.setAttribute('aElevation', aElevation);
     quadGeo.setAttribute('aColor', aColor);
     quadGeo.setAttribute('aGlitch', aGlitch);
     quadGeo.setAttribute('aAngle', aAngle);
+    quadGeo.setAttribute('aWeld', aWeld);
 
     // --- Cell State Management (Direction-Aware Kinetic Rotor + Spring Physics) ---
     interface CellState {
@@ -186,11 +199,13 @@ export default function GridStage3D() {
       col: number;
       row: number;
       pos: THREE.Vector3;
+      distFromCenter: number; // Precomputed radial distance from grid center (0,0)
       intensity: number;
       elevation: number;
       angle: number;        // Current rotation angle in radians
       targetAngle: number;  // Equilibrium target angle in radians
       angularVel: number;   // Angular velocity for underdamped spring bounce
+      weldHeat: number;     // Thermal weld seam level (0.0 -> 1.0)
       holdTimer: number;    // ms to remain lit before decay/glitch begins
       decayRate: number;    // randomized decay speed
       diagNorm: number;     // normalized distance from top-left for wave
@@ -224,11 +239,13 @@ export default function GridStage3D() {
           col: c,
           row: r,
           pos: new THREE.Vector3(x, y, z),
+          distFromCenter: Math.hypot(x, y),
           intensity: 0,
           elevation: 0,
           angle: 0,
           targetAngle: 0,
           angularVel: 0,
+          weldHeat: 0,
           holdTimer: 0,
           decayRate: 0.02,
           diagNorm,
@@ -243,6 +260,7 @@ export default function GridStage3D() {
         intensityArray[i] = 0;
         elevationArray[i] = 0;
         angleArray[i] = 0;
+        weldArray[i] = 0;
         colorArray[i * 3 + 0] = 1.0;
         colorArray[i * 3 + 1] = 1.0;
         colorArray[i * 3 + 2] = 1.0;
@@ -253,6 +271,7 @@ export default function GridStage3D() {
     aIntensity.needsUpdate = true;
     aElevation.needsUpdate = true;
     aAngle.needsUpdate = true;
+    aWeld.needsUpdate = true;
     scene.add(instancedMesh);
 
     // --- Matrix Glyph Specifications (Top-to-Bottom Strokes) ---
@@ -393,15 +412,72 @@ export default function GridStage3D() {
         cursor2Queue: [
           { letter: 'E', colOffset: 7 },
         ],
-        holdMs: 0,
+        holdMs: 900, // Cinematic beat before triggering the Nolan transition
         tiltCameraOnDeactivate: false,
-        isFinal: true,
+        isFinal: false,
       },
     ];
 
     let currentWordIndex = 0;
     let wordSubStage: 'WRITING' | 'HOLDING' | 'DEACTIVATING' = 'WRITING';
     let stageTimer = 0;
+
+    // --- Masterpiece Cinematic Transition ("Gargantua Singularity & Welded Monolith") ---
+    type CinematicPhase =
+      | 'IDLE'
+      | 'ACT1_DISCHARGE'
+      | 'ACT2_WELDING'
+      | 'ACT3_CONVERGENCE'
+      | 'ACT4_ANNEALING'
+      | 'SETTLED';
+
+    let cinematicPhase: CinematicPhase = 'IDLE';
+    let phaseStartTime = 0;
+    let camKickZ = 0;
+
+    interface WeldingBeam {
+      isVertical: boolean;
+      channelIndex: number;
+      startPos: number;
+      targetPos: number;
+      currentPos: number;
+      speed: number;
+      startTimeOffset: number;
+      active: boolean;
+      arrived: boolean;
+    }
+
+    const weldingBeams: WeldingBeam[] = [];
+    const numBeams = 32;
+
+    const halfW = ((cols - 1) * step) / 2 + 100;
+    const halfH = ((rows - 1) * step) / 2 + 100;
+
+    for (let b = 0; b < numBeams; b++) {
+      const isVertical = b % 2 === 0;
+      let startPos = 0;
+      let channelIndex = 0;
+
+      if (isVertical) {
+        channelIndex = Math.floor(cols * 0.12 + Math.random() * (cols * 0.76));
+        startPos = Math.random() > 0.5 ? -halfH : halfH;
+      } else {
+        channelIndex = Math.floor(rows * 0.12 + Math.random() * (rows * 0.76));
+        startPos = Math.random() > 0.5 ? -halfW : halfW;
+      }
+
+      weldingBeams.push({
+        isVertical,
+        channelIndex,
+        startPos,
+        targetPos: 0,
+        currentPos: startPos,
+        speed: 1.25 + Math.random() * 0.45,
+        startTimeOffset: Math.random() * 400,
+        active: false,
+        arrived: false,
+      });
+    }
 
     // --- Dual Invisible Cursors Orchestration ---
     interface CursorRuntime {
@@ -558,14 +634,16 @@ export default function GridStage3D() {
       // Camera subtle 3D parallax tilt (only when hovering and within viewport bounds)
       const isMouseActive = isHovering && Math.abs(mouseNorm.x) <= 1.0 && Math.abs(mouseNorm.y) <= 1.0;
       
-      // When displaying NEX, dampen parallax so canvas is squarely straight towards the audience
-      const parallaxFactor = isWritingNEX ? 0.2 : 1.0;
+      // When displaying NEX or running cinematic transition, dampen parallax so canvas is squarely straight towards audience
+      const isInTransition = cinematicPhase !== 'IDLE' && cinematicPhase !== 'SETTLED';
+      const parallaxFactor = (isWritingNEX || isInTransition) ? 0.15 : 1.0;
       const targetCamX = isMouseActive ? mouseNorm.x * 14 * parallaxFactor : 0;
       const targetCamY = currentBaseCamY + (isMouseActive ? mouseNorm.y * 10 * parallaxFactor : 0);
+      const targetCamZ = currentBaseCamZ + camKickZ;
 
       camera.position.x += (targetCamX - camera.position.x) * 0.05;
       camera.position.y += (targetCamY - camera.position.y) * 0.05;
-      camera.position.z += (currentBaseCamZ - camera.position.z) * 0.05;
+      camera.position.z += (targetCamZ - camera.position.z) * 0.06;
       camera.lookAt(0, 0, 0);
 
       // 2. Intro Wave Calculation
@@ -667,48 +745,168 @@ export default function GridStage3D() {
             stageTimer = time;
           }
         } else if (wordSubStage === 'HOLDING') {
-          // If word is not final (JESWIN, AKA), hold then trigger deactivation & transition
           if (!currentWord.isFinal) {
             if (time - stageTimer >= currentWord.holdMs) {
-              // Trigger staggered glitch deactivation for current word's cells
-              for (let j = 0; j < totalCount; j++) {
-                const cCell = cells[j];
-                if (cCell.isNameCell) {
-                  cCell.isNameCell = false; // Release hold
-                  cCell.glitchStage = 'holding';
-                  cCell.targetAngle = 0;    // Unwinds counter-clockwise with bouncy spring back to 0
-                  // Staggered hold and solid glitch dissolution
-                  cCell.holdTimer = 80 + Math.random() * 850;
-                  cCell.decayRate = 0.02 + Math.random() * 0.045;
+              if (currentWord.name === 'NEX') {
+                // Trigger the Nolan-level masterpiece transition!
+                cinematicPhase = 'ACT1_DISCHARGE';
+                phaseStartTime = time;
+                wordSubStage = 'DEACTIVATING';
+                stageTimer = time;
+              } else {
+                // Normal word deactivation for JESWIN, AKA
+                for (let j = 0; j < totalCount; j++) {
+                  const cCell = cells[j];
+                  if (cCell.isNameCell) {
+                    cCell.isNameCell = false; // Release hold
+                    cCell.glitchStage = 'holding';
+                    cCell.targetAngle = 0;    // Unwinds counter-clockwise with bouncy spring back to 0
+                    // Staggered hold and solid glitch dissolution
+                    cCell.holdTimer = 80 + Math.random() * 850;
+                    cCell.decayRate = 0.02 + Math.random() * 0.045;
+                  }
                 }
-              }
 
-              // After JESWIN, automatically bring the canvas to normal straight-on view without mouse interaction
-              if (currentWord.tiltCameraOnDeactivate) {
-                targetBaseCamY = 0;
-                targetBaseCamZ = 600;
-              }
+                // After JESWIN, automatically bring the canvas to normal straight-on view without mouse interaction
+                if (currentWord.tiltCameraOnDeactivate) {
+                  targetBaseCamY = 0;
+                  targetBaseCamZ = 600;
+                }
 
-              wordSubStage = 'DEACTIVATING';
-              stageTimer = time;
+                wordSubStage = 'DEACTIVATING';
+                stageTimer = time;
+              }
             }
           }
         } else if (wordSubStage === 'DEACTIVATING') {
-          // Allow cells to glitch out and camera to glide smoothly to normal view (~1400ms)
-          if (time - stageTimer >= 1400) {
-            currentWordIndex++;
-            if (currentWordIndex < WORD_SEQUENCE.length) {
-              const nextWord = WORD_SEQUENCE[currentWordIndex];
-              if (nextWord.name === 'NEX') {
-                targetBaseCamY = 0;
-                targetBaseCamZ = 600;
+          if (currentWord.name !== 'NEX') {
+            // Allow cells to glitch out and camera to glide smoothly to normal view (~1400ms)
+            if (time - stageTimer >= 1400) {
+              currentWordIndex++;
+              if (currentWordIndex < WORD_SEQUENCE.length) {
+                const nextWord = WORD_SEQUENCE[currentWordIndex];
+                if (nextWord.name === 'NEX') {
+                  targetBaseCamY = 0;
+                  targetBaseCamZ = 600;
+                }
+                resetCursorsForWord(nextWord, time);
+                wordSubStage = 'WRITING';
               }
-              resetCursorsForWord(nextWord, time);
-              wordSubStage = 'WRITING';
             }
           }
         }
       }
+
+      // --- Act II: Relativistic Welding Beams Pre-Pass ---
+      if (cinematicPhase === 'ACT2_WELDING') {
+        const elapsed2 = time - phaseStartTime;
+        let allArrived = true;
+
+        for (let b = 0; b < weldingBeams.length; b++) {
+          const beam = weldingBeams[b];
+          if (elapsed2 >= beam.startTimeOffset && !beam.arrived) {
+            beam.active = true;
+            const dir = Math.sign(beam.targetPos - beam.startPos);
+            beam.currentPos += dir * beam.speed * delta * 1.6;
+
+            if ((dir > 0 && beam.currentPos >= beam.targetPos) || (dir < 0 && beam.currentPos <= beam.targetPos)) {
+              beam.currentPos = beam.targetPos;
+              beam.arrived = true;
+            } else {
+              allArrived = false;
+            }
+
+            // Weld the grid cells along this seam
+            if (beam.isVertical) {
+              const c = beam.channelIndex;
+              for (let r = 0; r < rows; r++) {
+                const cellY = startY - r * step;
+                const hasPassed = (dir > 0 && cellY <= beam.currentPos) || (dir < 0 && cellY >= beam.currentPos);
+                const isNearHead = Math.abs(cellY - beam.currentPos) < step * 2.5;
+
+                if (hasPassed || isNearHead) {
+                  const idx1 = r * cols + c;
+                  const idx2 = r * cols + Math.min(cols - 1, c + 1);
+                  if (cells[idx1]) {
+                    cells[idx1].weldHeat = Math.min(1.0, cells[idx1].weldHeat + 0.35);
+                    cells[idx1].intensity = Math.max(cells[idx1].intensity, isNearHead ? 1.0 : cells[idx1].weldHeat);
+                    cells[idx1].elevation = Math.max(cells[idx1].elevation, isNearHead ? 0.9 : cells[idx1].weldHeat * 0.6);
+                  }
+                  if (cells[idx2]) {
+                    cells[idx2].weldHeat = Math.min(1.0, cells[idx2].weldHeat + 0.35);
+                    cells[idx2].intensity = Math.max(cells[idx2].intensity, isNearHead ? 1.0 : cells[idx2].weldHeat);
+                    cells[idx2].elevation = Math.max(cells[idx2].elevation, isNearHead ? 0.9 : cells[idx2].weldHeat * 0.6);
+                  }
+                }
+              }
+            } else {
+              const r = beam.channelIndex;
+              for (let c = 0; c < cols; c++) {
+                const cellX = startX + c * step;
+                const hasPassed = (dir > 0 && cellX <= beam.currentPos) || (dir < 0 && cellX >= beam.currentPos);
+                const isNearHead = Math.abs(cellX - beam.currentPos) < step * 2.5;
+
+                if (hasPassed || isNearHead) {
+                  const idx1 = r * cols + c;
+                  const idx2 = Math.min(rows - 1, r + 1) * cols + c;
+                  if (cells[idx1]) {
+                    cells[idx1].weldHeat = Math.min(1.0, cells[idx1].weldHeat + 0.35);
+                    cells[idx1].intensity = Math.max(cells[idx1].intensity, isNearHead ? 1.0 : cells[idx1].weldHeat);
+                    cells[idx1].elevation = Math.max(cells[idx1].elevation, isNearHead ? 0.9 : cells[idx1].weldHeat * 0.6);
+                  }
+                  if (cells[idx2]) {
+                    cells[idx2].weldHeat = Math.min(1.0, cells[idx2].weldHeat + 0.35);
+                    cells[idx2].intensity = Math.max(cells[idx2].intensity, isNearHead ? 1.0 : cells[idx2].weldHeat);
+                    cells[idx2].elevation = Math.max(cells[idx2].elevation, isNearHead ? 0.9 : cells[idx2].weldHeat * 0.6);
+                  }
+                }
+              }
+            }
+          } else if (!beam.arrived) {
+            allArrived = false;
+          }
+        }
+
+        if (allArrived || elapsed2 >= 1350) {
+          cinematicPhase = 'ACT3_CONVERGENCE';
+          phaseStartTime = time;
+        }
+      } else if (cinematicPhase === 'ACT3_CONVERGENCE') {
+        const elapsed3 = time - phaseStartTime;
+        // Core Detonation Flash at (0, 0)
+        for (let i = 0; i < totalCount; i++) {
+          const cell = cells[i];
+          if (cell.distFromCenter < 160) {
+            const coreProx = 1.0 - cell.distFromCenter / 160;
+            cell.intensity = 1.4 + coreProx * 0.4;
+            cell.elevation = 1.2 + coreProx * 0.4;
+            cell.weldHeat = 1.0;
+            cell.currentColor = [1.0, 1.0, 1.0];
+            cell.glitchStage = 'glitch_color';
+            cell.glitchTimer = 80;
+          }
+        }
+
+        camKickZ = 22.0;
+        camera.fov = fov + 2.5;
+        camera.updateProjectionMatrix();
+
+        if (elapsed3 >= 180) {
+          cinematicPhase = 'ACT4_ANNEALING';
+          phaseStartTime = time;
+        }
+      }
+
+      // Pre-calculate Act 1 & Act 4 wave properties
+      const isAct1 = cinematicPhase === 'ACT1_DISCHARGE';
+      const elapsed1 = isAct1 ? time - phaseStartTime : 0;
+      const act1Radius = elapsed1 * 0.95;
+      const act1Breadth = 80;
+
+      const isAct4 = cinematicPhase === 'ACT4_ANNEALING';
+      const elapsed4 = isAct4 ? time - phaseStartTime : 0;
+      const secWaveRadius = elapsed4 * 1.5;
+      const secWaveBreadth = 100;
 
       // Tight, controlled proximity radius in 3D world units (reduced hovering spread)
       const cursorRadius = 42 + Math.min(speed * 8, 16);
@@ -735,8 +933,8 @@ export default function GridStage3D() {
           }
         }
 
-        // Trigger B: Cursor Proximity in 3D (Direction-Aware Kinetic Spin)
-        if (isHovering) {
+        // Trigger B: Cursor Proximity in 3D (only active when not in cinematic transition)
+        if (isHovering && (cinematicPhase === 'IDLE' || cinematicPhase === 'SETTLED')) {
           const dx = cell.pos.x - intersectionPoint.x;
           const dy = cell.pos.y - intersectionPoint.y;
           const dist = Math.hypot(dx, dy);
@@ -754,7 +952,6 @@ export default function GridStage3D() {
                 cell.decayRate = 0.022 + Math.random() * 0.045;
 
                 // 2D Angular Torque: cross product of velocity and relative offset
-                // tau = Vx * dy - Vy * dx
                 const tau = smoothedVx * dy - smoothedVy * dx;
                 const spinSign = Math.abs(tau) > 0.001 ? Math.sign(tau) : 1;
                 const extraSpin = Math.min(Math.PI / 2, speed * 0.08);
@@ -763,6 +960,42 @@ export default function GridStage3D() {
                 cell.targetAngle = (Math.PI / 2 + extraSpin) * spinSign;
               }
             }
+          }
+        }
+
+        // Act 1: Singularity Discharge Wave
+        if (isAct1) {
+          const distToWave = Math.abs(cell.distFromCenter - act1Radius);
+          if (distToWave < act1Breadth) {
+            const waveImpulse = 1.0 - distToWave / act1Breadth;
+            if (cell.isNameCell) {
+              cell.isNameCell = false; // Release NEX letter binding
+              cell.glitchStage = 'glitch_color';
+              cell.glitchTimer = 60 + Math.random() * 50;
+              cell.angularVel = (Math.random() > 0.5 ? 1 : -1) * 0.38;
+              cell.targetAngle = (Math.random() > 0.5 ? Math.PI : -Math.PI);
+            }
+            cell.intensity = Math.max(cell.intensity, waveImpulse);
+            cell.elevation = Math.max(cell.elevation, waveImpulse * 1.35);
+            cell.currentColor = [1.0, 1.0, 1.0];
+          }
+        }
+
+        // Act 4: Annealing Shockwave
+        if (isAct4) {
+          const distToSec = Math.abs(cell.distFromCenter - secWaveRadius);
+          if (distToSec < secWaveBreadth) {
+            const secImpulse = 1.0 - distToSec / secWaveBreadth;
+            cell.intensity = Math.max(cell.intensity, secImpulse * 0.95);
+            cell.elevation = Math.max(cell.elevation, secImpulse * 0.7);
+          }
+          if (cell.distFromCenter < secWaveRadius) {
+            cell.angularVel *= 0.12;
+            cell.targetAngle = 0;
+            cell.angle *= 0.75;
+            cell.weldHeat = Math.max(0, cell.weldHeat - 0.022);
+            cell.intensity = Math.max(0, cell.intensity - 0.025);
+            cell.elevation = Math.max(0, cell.elevation - 0.025);
           }
         }
 
@@ -832,6 +1065,7 @@ export default function GridStage3D() {
         cell.angle += cell.angularVel;
         angleArray[i] = cell.angle;
 
+        weldArray[i] = cell.weldHeat;
         intensityArray[i] = cell.intensity;
         elevationArray[i] = cell.elevation;
         colorArray[i * 3 + 0] = cell.currentColor[0];
@@ -848,11 +1082,42 @@ export default function GridStage3D() {
         glitchArray[i] = isGlitch;
       }
 
+      // Act 1 completion check
+      if (isAct1 && elapsed1 >= 1150) {
+        cinematicPhase = 'ACT2_WELDING';
+        phaseStartTime = time;
+      }
+
+      // Act 4 completion & camera restore
+      if (isAct4) {
+        camKickZ += (0 - camKickZ) * 0.08;
+        camera.fov += (fov - camera.fov) * 0.08;
+        camera.updateProjectionMatrix();
+
+        if (elapsed4 >= 1550) {
+          cinematicPhase = 'SETTLED';
+          for (let j = 0; j < totalCount; j++) {
+            cells[j].angle = 0;
+            cells[j].targetAngle = 0;
+            cells[j].angularVel = 0;
+            cells[j].weldHeat = 0;
+            cells[j].intensity = 0;
+            cells[j].elevation = 0;
+            cells[j].glitchStage = 'idle';
+            cells[j].currentColor = [1.0, 1.0, 1.0];
+          }
+          camKickZ = 0;
+          camera.fov = fov;
+          camera.updateProjectionMatrix();
+        }
+      }
+
       aIntensity.needsUpdate = true;
       aElevation.needsUpdate = true;
       aColor.needsUpdate = true;
       aGlitch.needsUpdate = true;
       aAngle.needsUpdate = true;
+      aWeld.needsUpdate = true;
 
       renderer.render(scene, camera);
       animId = requestAnimationFrame(animate);
