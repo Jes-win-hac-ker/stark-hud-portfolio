@@ -20,9 +20,10 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
 
     // --- Scene, Camera, Renderer ---
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x050505);
-    // Fog scaled for 50m corridor: increased fogginess by 50% (0.0022 -> 0.0033)
-    scene.fog = new THREE.FogExp2(0x050505, 0.0033);
+    const smokeColor = 0x0e1117; // Dense slate-smoke atmospheric tone
+    scene.background = new THREE.Color(smokeColor);
+    // Heavy Tactical Smoke Bomb Volumetric Fog (Dense gas veiling visibility within meters)
+    scene.fog = new THREE.FogExp2(smokeColor, 0.0135);
 
     const fov = 55;
     const camera = new THREE.PerspectiveCamera(
@@ -390,6 +391,53 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     scene.add(hazardStripe);
 
     // =========================================================================
+    // 2.8 BILLOWING TACTICAL SMOKE BOMB PARTICLES
+    // =========================================================================
+    const createSmokeTexture = () => {
+      const s = 128;
+      const cv = document.createElement('canvas');
+      cv.width = s;
+      cv.height = s;
+      const cx = cv.getContext('2d')!;
+      const gr = cx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+      gr.addColorStop(0, 'rgba(175, 190, 210, 0.55)');
+      gr.addColorStop(0.35, 'rgba(135, 150, 170, 0.35)');
+      gr.addColorStop(0.75, 'rgba(75, 85, 100, 0.12)');
+      gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      cx.fillStyle = gr;
+      cx.fillRect(0, 0, s, s);
+      const st = new THREE.CanvasTexture(cv);
+      return st;
+    };
+
+    const smokeTex = createSmokeTexture();
+    const smokeCount = 320;
+    const smokeGeo = new THREE.BufferGeometry();
+    const smokePositions = new Float32Array(smokeCount * 3);
+    const smokeOffsets = new Float32Array(smokeCount);
+
+    for (let i = 0; i < smokeCount; i++) {
+      smokePositions[i * 3] = (Math.random() - 0.5) * (hallwayWidth - 6);
+      smokePositions[i * 3 + 1] = (Math.random() - 0.5) * (hallwayHeight - 6);
+      smokePositions[i * 3 + 2] = 40 - Math.random() * 500;
+      smokeOffsets[i] = Math.random() * Math.PI * 2;
+    }
+
+    smokeGeo.setAttribute('position', new THREE.BufferAttribute(smokePositions, 3));
+
+    const smokeMat = new THREE.PointsMaterial({
+      map: smokeTex,
+      size: 68,
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      blending: THREE.NormalBlending,
+      color: 0x98a8ba,
+    });
+    const smokeCloud = new THREE.Points(smokeGeo, smokeMat);
+    scene.add(smokeCloud);
+
+    // =========================================================================
     // 3. LIGHTING (High Density Fluorescent Array + Crimson Beacon)
     // =========================================================================
     const ambientLight = new THREE.AmbientLight(0x283244, 0.3);
@@ -575,6 +623,15 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
         beaconLight.intensity = 0.4 + beaconPulse * 2.6;
       }
 
+      // --- Billowing Smoke Bomb Gas Drift & Turbulence ---
+      const posAttr = smokeGeo.attributes.position as THREE.BufferAttribute;
+      const pArr = posAttr.array as Float32Array;
+      for (let i = 0; i < smokeCount; i++) {
+        pArr[i * 3] += Math.sin(elapsed * 0.0007 + smokeOffsets[i]) * 0.08;
+        pArr[i * 3 + 1] += Math.cos(elapsed * 0.0005 + smokeOffsets[i]) * 0.04;
+      }
+      posAttr.needsUpdate = true;
+
       // --- 5.2 Scroll Physics Interpolation & Velocity Footstep Bobbing ---
       // Heavy smooth damped lerp (0.08)
       currentCamZ.current += (targetCamZ.current - currentCamZ.current) * 0.08;
@@ -623,6 +680,9 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       renderer.dispose();
+      smokeTex.dispose();
+      smokeGeo.dispose();
+      smokeMat.dispose();
       wallMaterial.dispose();
       floorMat.dispose();
       ceilingMat.dispose();
