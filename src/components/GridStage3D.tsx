@@ -97,8 +97,12 @@ export default function GridStage3D() {
         vGlitch = aGlitch;
         vec3 transformed = position;
         
+        // Physically scale up activated cells (bigger footprint when lit)
+        float scaleFactor = 1.0 + aIntensity * 0.38;
+        transformed.xy *= scaleFactor;
+
         // 3D Physical Depth: Subtle Z-lift scaled to ultra-fine grid
-        transformed.z += aElevation * 12.0;
+        transformed.z += aElevation * 14.0;
 
         vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(transformed, 1.0);
         gl_Position = projectionMatrix * mvPosition;
@@ -112,9 +116,10 @@ export default function GridStage3D() {
       varying float vGlitch;
 
       void main() {
-        // Hairline rectangular border scaled to fine cells
+        // Thicker, bolder border lines when activated
+        float borderThickness = mix(0.10, 0.16, vIntensity);
         float borderDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-        float isBorder = step(borderDist, 0.11);
+        float isBorder = step(borderDist, borderThickness);
 
         // Ambient base is very faint (0.03), scaling up to 0.95 when active
         float borderAlpha = mix(0.03, 0.95, vIntensity);
@@ -323,6 +328,10 @@ export default function GridStage3D() {
       done: false,
     };
 
+    // --- Name Deactivation Lifecycle ---
+    let nameCompletionTime = 0;
+    let nameDeactivated = false;
+
     // --- Intro Wave State ---
     const introStartTime = performance.now();
     const waveDuration = 1800; // ms for the wave to sweep diagonally
@@ -494,6 +503,26 @@ export default function GridStage3D() {
               cursor2.pauseTimer = 110; // Brief breath before moving to next letter
               if (cursor2.queueIndex >= cursor2.queue.length) {
                 cursor2.done = true;
+              }
+            }
+          }
+        }
+
+        // Deactivation: Once both cursors finish writing, pause briefly, then trigger staggered glitch deactivation
+        if (cursor1.done && cursor2.done && !nameDeactivated) {
+          if (nameCompletionTime === 0) {
+            nameCompletionTime = time;
+          } else if (time - nameCompletionTime > 1200) {
+            // Held for 1.2s -> Start deactivating!
+            nameDeactivated = true;
+            for (let j = 0; j < totalCount; j++) {
+              const cCell = cells[j];
+              if (cCell.isNameCell) {
+                cCell.isNameCell = false; // Release hold
+                cCell.glitchStage = 'holding';
+                // Asynchronous staggered hold & glitch decimation
+                cCell.holdTimer = 80 + Math.random() * 850;
+                cCell.decayRate = 0.02 + Math.random() * 0.045;
               }
             }
           }
