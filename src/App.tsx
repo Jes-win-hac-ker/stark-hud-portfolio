@@ -12,22 +12,39 @@ export default function App() {
     const drawGrid = (width: number, height: number) => {
       ctx.clearRect(0, 0, width, height);
 
-      const gridSize = 40; // Uniform 40px pitch
-      const tick = 2.5;    // Uniform 5px tick span
+      // Anchor grid symmetrically to the exact center of the viewport
+      const cx = Math.floor(width / 2);
+      const cy = Math.floor(height / 2);
+      const gridSize = 40; // 40px uniform pitch
 
       ctx.lineWidth = 1;
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)'; // Uniform 50% reduced brightness
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)'; // Uniform 50% reduced opacity
+      ctx.setLineDash([6, 6]); // Shortened uniform dashed line segments
 
       ctx.beginPath();
-      for (let x = 0; x <= width; x += gridSize) {
-        for (let y = 0; y <= height; y += gridSize) {
-          ctx.moveTo(x - tick + 0.5, y + 0.5);
-          ctx.lineTo(x + tick + 0.5, y + 0.5);
-          ctx.moveTo(x + 0.5, y - tick + 0.5);
-          ctx.lineTo(x + 0.5, y + tick + 0.5);
-        }
+
+      // Vertical lines radiating symmetrically from the exact horizontal center
+      for (let x = cx; x <= width; x += gridSize) {
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, height);
       }
+      for (let x = cx - gridSize; x >= 0; x -= gridSize) {
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, height);
+      }
+
+      // Horizontal lines radiating symmetrically from the exact vertical center
+      for (let y = cy; y <= height; y += gridSize) {
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(width, y + 0.5);
+      }
+      for (let y = cy - gridSize; y >= 0; y -= gridSize) {
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(width, y + 0.5);
+      }
+
       ctx.stroke();
+      ctx.setLineDash([]); // Reset dash for canvas state
     };
 
     const resize = () => {
