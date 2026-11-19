@@ -1,94 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>NEX // STARK HUD</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            /* Stark HUD Core Obsidian Void & Cyan Reactor Palette */
-            --hud-void-bg: #05070B;
-            --hud-void-plate: #0C121B;
-            --hud-accent: #38BDF8;
-            --hud-accent-glow: rgba(56, 189, 248, 0.15);
-            --hud-text-primary: #F8FAFC;
-            --hud-text-muted: #8B949E;
-            --hud-border: rgba(56, 189, 248, 0.34);
-            
-            /* Stark Invariant: 0px Zero Radius */
-            --hud-radius: 0px;
-            --hud-font-mono: 'IBM Plex Mono', 'Share Tech Mono', monospace;
-        }
-
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-            border-radius: var(--hud-radius) !important;
-        }
-
-        html, body {
-            width: 100%;
-            min-height: 100vh;
-            background-color: var(--hud-void-bg);
-            color: var(--hud-text-primary);
-            font-family: var(--hud-font-mono);
-            line-height: 1.5;
-            -webkit-font-smoothing: antialiased;
-            overflow-x: hidden;
-        }
-
-        ::selection {
-            background-color: var(--hud-accent);
-            color: var(--hud-void-bg);
-        }
-
-        #hud-stage {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100vw;
-            height: 100vh;
-            z-index: 0;
-            display: block;
-        }
-
-        #hud-overlay {
-            position: relative;
-            z-index: 10;
-            width: 100%;
-            min-height: 100vh;
-            pointer-events: auto;
-        }
-    </style>
-</head>
-<body>
-    <!-- Layer 1: Hardware-accelerated blank canvas stage (2D / WebGL / Three.js) -->
-    <canvas id="hud-stage"></canvas>
-
-    <!-- Layer 2: Stark HUD DOM Overlay for UI modules -->
-    <div id="hud-overlay">
-        <!-- Clean Slate: Ready for components -->
-    </div>
-
-    <script>
-        const canvas = document.getElementById('hud-stage');
-        const ctx = canvas.getContext('2d');
-
-        function resize() {
-            const dpr = window.devicePixelRatio || 1;
-            canvas.width = window.innerWidth * dpr;
-            canvas.height = window.innerHeight * dpr;
-            canvas.style.width = window.innerWidth + 'px';
-            canvas.style.height = window.innerHeight + 'px';
-            ctx.scale(dpr, dpr);
-        }
-
-        window.addEventListener('resize', resize);
-        resize();
-    </script>
-</body>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
 </html>
