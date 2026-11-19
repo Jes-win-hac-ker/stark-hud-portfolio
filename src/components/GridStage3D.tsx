@@ -44,8 +44,8 @@ export default function GridStage3D() {
     const startX = -((cols - 1) * step) / 2;
     const startY = ((rows - 1) * step) / 2;
 
-    // --- High-Contrast Cyber Glitch Pairs (Zero Yellow, Zero Blue) ---
-    // Every primary color and its inverted counterpart strictly excludes blue and yellow tones.
+    // --- High-Contrast Cyber Glitch Pairs (Strict: Red, Magenta, White, Cobalt) ---
+    // All matrix greens, purples, violets, and yellows are purged.
     interface GlitchColorPair {
       primary: [number, number, number];
       inverted: [number, number, number];
@@ -53,28 +53,28 @@ export default function GridStage3D() {
 
     const GLITCH_PAIRS: GlitchColorPair[] = [
       {
-        primary: [1.0, 0.05, 0.3],   // Neon Crimson
-        inverted: [0.08, 0.98, 0.35], // Matrix Emerald
+        primary: [1.0, 0.05, 0.20],  // Neon Crimson / Red
+        inverted: [0.08, 0.35, 1.0],  // Electric Cobalt
       },
       {
-        primary: [1.0, 0.0, 0.75],   // Glitch Magenta / Hot Pink
-        inverted: [0.05, 1.0, 0.25],  // Phosphor Lime
+        primary: [1.0, 0.0, 0.80],   // Glitch Magenta
+        inverted: [1.0, 1.0, 1.0],   // Stark White
       },
       {
-        primary: [0.05, 1.0, 0.35],  // Matrix Green
-        inverted: [1.0, 0.05, 0.8],  // Electric Magenta
+        primary: [0.08, 0.35, 1.0],  // Electric Cobalt
+        inverted: [1.0, 0.05, 0.20], // Neon Crimson / Red
       },
       {
-        primary: [0.95, 0.08, 0.18], // Stark Red
-        inverted: [0.2, 0.2, 0.25],  // Stealth Dark Silver / Smoke
+        primary: [1.0, 1.0, 1.0],    // Stark White
+        inverted: [0.08, 0.35, 1.0], // Electric Cobalt
       },
       {
-        primary: [1.0, 0.15, 0.55],  // Vivid Fuchsia
-        inverted: [0.08, 0.85, 0.4],  // Mint Green
+        primary: [0.95, 0.04, 0.14], // Stark Blood Red
+        inverted: [1.0, 0.0, 0.80],  // Glitch Magenta
       },
       {
-        primary: [1.0, 1.0, 1.0],    // Stark White Overdrive
-        inverted: [0.12, 0.12, 0.14],// Obsidian Invert
+        primary: [1.0, 0.0, 0.80],   // Glitch Magenta
+        inverted: [0.08, 0.35, 1.0], // Electric Cobalt
       },
     ];
 
