@@ -20,10 +20,12 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
 
     // --- Scene, Camera, Renderer ---
     const scene = new THREE.Scene();
-    const smokeColor = 0x0e1117; // Dense slate-smoke atmospheric tone
+    const smokeColor = 0x0c0e14; // Dense slate-smoke atmospheric tone
     scene.background = new THREE.Color(smokeColor);
-    // Heavy Tactical Smoke Bomb Volumetric Fog (Dense gas veiling visibility within meters)
-    scene.fog = new THREE.FogExp2(smokeColor, 0.0135);
+    // Linear tactical smoke fog: 0% fog in user's immediate personal space (near=35 units / ~3.5m),
+    // then rapidly builds up into thick tactical smoke bomb smog at distance (far=145 units / ~14.5m).
+    // Eliminates any up-close cataract / milky lens effect.
+    scene.fog = new THREE.Fog(smokeColor, 35, 145);
 
     const fov = 55;
     const camera = new THREE.PerspectiveCamera(
@@ -391,7 +393,7 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     scene.add(hazardStripe);
 
     // =========================================================================
-    // 2.8 BILLOWING TACTICAL SMOKE BOMB PARTICLES
+    // 2.8 BILLOWING TACTICAL SMOKE BOMB PARTICLES (Natural Convection)
     // =========================================================================
     const createSmokeTexture = () => {
       const s = 128;
@@ -400,9 +402,9 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
       cv.height = s;
       const cx = cv.getContext('2d')!;
       const gr = cx.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
-      gr.addColorStop(0, 'rgba(175, 190, 210, 0.55)');
-      gr.addColorStop(0.35, 'rgba(135, 150, 170, 0.35)');
-      gr.addColorStop(0.75, 'rgba(75, 85, 100, 0.12)');
+      gr.addColorStop(0, 'rgba(165, 180, 200, 0.42)');
+      gr.addColorStop(0.35, 'rgba(125, 140, 160, 0.24)');
+      gr.addColorStop(0.75, 'rgba(70, 80, 95, 0.08)');
       gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
       cx.fillStyle = gr;
       cx.fillRect(0, 0, s, s);
@@ -411,15 +413,20 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
     };
 
     const smokeTex = createSmokeTexture();
-    const smokeCount = 320;
+    const smokeCount = 260;
     const smokeGeo = new THREE.BufferGeometry();
     const smokePositions = new Float32Array(smokeCount * 3);
     const smokeOffsets = new Float32Array(smokeCount);
 
     for (let i = 0; i < smokeCount; i++) {
-      smokePositions[i * 3] = (Math.random() - 0.5) * (hallwayWidth - 6);
-      smokePositions[i * 3 + 1] = (Math.random() - 0.5) * (hallwayHeight - 6);
-      smokePositions[i * 3 + 2] = 40 - Math.random() * 500;
+      smokePositions[i * 3] = (Math.random() - 0.5) * (hallwayWidth - 8);
+      // Realistic smoke convection: accumulates along floor and ceiling, leaving eye-level clear up-close
+      const isFloor = Math.random() > 0.5;
+      smokePositions[i * 3 + 1] = isFloor
+        ? -halfHeight + 6 + Math.random() * 12
+        : halfHeight - 6 - Math.random() * 14;
+      // Start in mid-ground corridor, never right on the user's lens
+      smokePositions[i * 3 + 2] = -15 - Math.random() * 460;
       smokeOffsets[i] = Math.random() * Math.PI * 2;
     }
 
@@ -427,12 +434,12 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
 
     const smokeMat = new THREE.PointsMaterial({
       map: smokeTex,
-      size: 68,
+      size: 46,
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.35,
       depthWrite: false,
       blending: THREE.NormalBlending,
-      color: 0x98a8ba,
+      color: 0x8a98a8,
     });
     const smokeCloud = new THREE.Points(smokeGeo, smokeMat);
     scene.add(smokeCloud);
@@ -623,12 +630,20 @@ export default function HallwayStage3D({ onComplete }: HallwayStage3DProps) {
         beaconLight.intensity = 0.4 + beaconPulse * 2.6;
       }
 
-      // --- Billowing Smoke Bomb Gas Drift & Turbulence ---
+      // --- Billowing Smoke Bomb Gas Drift & Lens Clearance ---
       const posAttr = smokeGeo.attributes.position as THREE.BufferAttribute;
       const pArr = posAttr.array as Float32Array;
+      const camZ = currentCamZ.current;
       for (let i = 0; i < smokeCount; i++) {
-        pArr[i * 3] += Math.sin(elapsed * 0.0007 + smokeOffsets[i]) * 0.08;
-        pArr[i * 3 + 1] += Math.cos(elapsed * 0.0005 + smokeOffsets[i]) * 0.04;
+        pArr[i * 3] += Math.sin(elapsed * 0.0007 + smokeOffsets[i]) * 0.06;
+        pArr[i * 3 + 1] += Math.cos(elapsed * 0.0005 + smokeOffsets[i]) * 0.03;
+
+        // Keep smoke clear of the user's immediate personal space (22 units)
+        // so it never sits on the camera lens and avoids any cataract/milky blur
+        const pz = pArr[i * 3 + 2];
+        if (pz > camZ - 22) {
+          pArr[i * 3 + 2] = camZ - 28 - Math.random() * 420;
+        }
       }
       posAttr.needsUpdate = true;
 
