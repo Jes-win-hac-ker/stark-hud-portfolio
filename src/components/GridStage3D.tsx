@@ -469,7 +469,7 @@ export default function GridStage3D() {
 
     // 3D Plane Unprojection for Cursor
     const raycaster = new THREE.Raycaster();
-    const mouseNorm = new THREE.Vector2(-10, -10);
+    const mouseNorm = new THREE.Vector2(0, 0);
     const planeZ = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
     const intersectionPoint = new THREE.Vector3(-10000, -10000, 0);
 
@@ -496,7 +496,7 @@ export default function GridStage3D() {
       targetY = -1000;
       smoothedVx = 0;
       smoothedVy = 0;
-      mouseNorm.set(-10, -10);
+      mouseNorm.set(0, 0);
     };
 
     window.addEventListener('pointermove', onPointerMove);
@@ -540,16 +540,32 @@ export default function GridStage3D() {
         intersectionPoint.set(-10000, -10000, 0);
       }
 
-      // Camera smooth auto-tilt towards target base perspective (slanted -> straight-on normal view)
-      currentBaseCamY += (targetBaseCamY - currentBaseCamY) * 0.038;
-      currentBaseCamZ += (targetBaseCamZ - currentBaseCamZ) * 0.038;
+      // Current word in sequence
+      const currentWord = WORD_SEQUENCE[currentWordIndex];
 
-      // Camera subtle 3D parallax tilt based on mouse position
-      const targetCamX = (mouseNorm.x || 0) * 24;
-      const targetCamY = currentBaseCamY + (mouseNorm.y || 0) * 18;
-      camera.position.x += (targetCamX - camera.position.x) * 0.04;
-      camera.position.y += (targetCamY - camera.position.y) * 0.04;
-      camera.position.z += (currentBaseCamZ - camera.position.z) * 0.04;
+      // Camera smooth auto-tilt towards target base perspective (slanted -> straight-on normal view)
+      currentBaseCamY += (targetBaseCamY - currentBaseCamY) * 0.045;
+      currentBaseCamZ += (targetBaseCamZ - currentBaseCamZ) * 0.045;
+
+      const isWritingNEX = currentWord && currentWord.name === 'NEX';
+      if (isWritingNEX) {
+        // Enforce straight-on target perspective for NEX directly towards audience
+        targetBaseCamY = 0;
+        targetBaseCamZ = 600;
+        if (Math.abs(currentBaseCamY) < 0.2) currentBaseCamY = 0;
+      }
+
+      // Camera subtle 3D parallax tilt (only when hovering and within viewport bounds)
+      const isMouseActive = isHovering && Math.abs(mouseNorm.x) <= 1.0 && Math.abs(mouseNorm.y) <= 1.0;
+      
+      // When displaying NEX, dampen parallax so canvas is squarely straight towards the audience
+      const parallaxFactor = isWritingNEX ? 0.2 : 1.0;
+      const targetCamX = isMouseActive ? mouseNorm.x * 14 * parallaxFactor : 0;
+      const targetCamY = currentBaseCamY + (isMouseActive ? mouseNorm.y * 10 * parallaxFactor : 0);
+
+      camera.position.x += (targetCamX - camera.position.x) * 0.05;
+      camera.position.y += (targetCamY - camera.position.y) * 0.05;
+      camera.position.z += (currentBaseCamZ - camera.position.z) * 0.05;
       camera.lookAt(0, 0, 0);
 
       // 2. Intro Wave Calculation
@@ -559,7 +575,6 @@ export default function GridStage3D() {
 
       // 3. Dual Invisible Cursors Orchestration (JESWIN -> Auto-Tilt -> AKA -> NEX)
       const writingStartTime = introStartTime + 1750;
-      const currentWord = WORD_SEQUENCE[currentWordIndex];
 
       if (time >= writingStartTime && currentWord) {
         if (wordSubStage === 'WRITING') {
@@ -684,6 +699,10 @@ export default function GridStage3D() {
             currentWordIndex++;
             if (currentWordIndex < WORD_SEQUENCE.length) {
               const nextWord = WORD_SEQUENCE[currentWordIndex];
+              if (nextWord.name === 'NEX') {
+                targetBaseCamY = 0;
+                targetBaseCamZ = 600;
+              }
               resetCursorsForWord(nextWord, time);
               wordSubStage = 'WRITING';
             }
