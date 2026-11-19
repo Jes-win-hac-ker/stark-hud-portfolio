@@ -12,38 +12,19 @@ export default function App() {
     const drawGrid = (width: number, height: number) => {
       ctx.clearRect(0, 0, width, height);
 
-      const gridSize = 40; // 40px grid pitch
-      const majorStep = 4; // Major intersection every 160px
-      const minorTick = 2.5; // Shortened tick span: 5px
-      const majorTick = 5;   // Major tick span: 10px
+      const gridSize = 40; // Uniform 40px pitch
+      const tick = 2.5;    // Uniform 5px tick span
 
       ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)'; // Uniform 50% reduced brightness
 
-      // Minor shortened crosshair ticks
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
       ctx.beginPath();
       for (let x = 0; x <= width; x += gridSize) {
         for (let y = 0; y <= height; y += gridSize) {
-          // Skip drawing minor tick where major tick will sit
-          if (x % (gridSize * majorStep) === 0 && y % (gridSize * majorStep) === 0) continue;
-          
-          ctx.moveTo(x - minorTick + 0.5, y + 0.5);
-          ctx.lineTo(x + minorTick + 0.5, y + 0.5);
-          ctx.moveTo(x + 0.5, y - minorTick + 0.5);
-          ctx.lineTo(x + 0.5, y + minorTick + 0.5);
-        }
-      }
-      ctx.stroke();
-
-      // Major shortened crosshair reticles
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-      ctx.beginPath();
-      for (let x = 0; x <= width; x += gridSize * majorStep) {
-        for (let y = 0; y <= height; y += gridSize * majorStep) {
-          ctx.moveTo(x - majorTick + 0.5, y + 0.5);
-          ctx.lineTo(x + majorTick + 0.5, y + 0.5);
-          ctx.moveTo(x + 0.5, y - majorTick + 0.5);
-          ctx.lineTo(x + 0.5, y + majorTick + 0.5);
+          ctx.moveTo(x - tick + 0.5, y + 0.5);
+          ctx.lineTo(x + tick + 0.5, y + 0.5);
+          ctx.moveTo(x + 0.5, y - tick + 0.5);
+          ctx.lineTo(x + 0.5, y + tick + 0.5);
         }
       }
       ctx.stroke();
