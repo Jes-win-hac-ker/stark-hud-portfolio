@@ -87,6 +87,7 @@ export default function GridStage3D() {
       attribute float aElevation;
       attribute vec3 aColor;
       attribute float aGlitch;
+      attribute float aAngle;
       varying vec2 vUv;
       varying float vIntensity;
       varying vec3 vColor;
@@ -99,6 +100,12 @@ export default function GridStage3D() {
         vGlitch = aGlitch;
         vec3 transformed = position;
         
+        // Directional kinetic rotor: 2D rotation with bouncy spring
+        float cA = cos(aAngle);
+        float sA = sin(aAngle);
+        mat2 rot = mat2(cA, -sA, sA, cA);
+        transformed.xy = rot * transformed.xy;
+
         // Physically scale up activated cells (bigger footprint when lit)
         float scaleFactor = 1.0 + aIntensity * 0.38;
         transformed.xy *= scaleFactor;
@@ -153,23 +160,27 @@ export default function GridStage3D() {
     const elevationArray = new Float32Array(totalCount);
     const colorArray = new Float32Array(totalCount * 3);
     const glitchArray = new Float32Array(totalCount);
+    const angleArray = new Float32Array(totalCount);
 
     const aIntensity = new THREE.InstancedBufferAttribute(intensityArray, 1);
     const aElevation = new THREE.InstancedBufferAttribute(elevationArray, 1);
     const aColor = new THREE.InstancedBufferAttribute(colorArray, 3);
     const aGlitch = new THREE.InstancedBufferAttribute(glitchArray, 1);
+    const aAngle = new THREE.InstancedBufferAttribute(angleArray, 1);
 
     aIntensity.setUsage(THREE.DynamicDrawUsage);
     aElevation.setUsage(THREE.DynamicDrawUsage);
     aColor.setUsage(THREE.DynamicDrawUsage);
     aGlitch.setUsage(THREE.DynamicDrawUsage);
+    aAngle.setUsage(THREE.DynamicDrawUsage);
 
     quadGeo.setAttribute('aIntensity', aIntensity);
     quadGeo.setAttribute('aElevation', aElevation);
     quadGeo.setAttribute('aColor', aColor);
     quadGeo.setAttribute('aGlitch', aGlitch);
+    quadGeo.setAttribute('aAngle', aAngle);
 
-    // --- Cell State Management (Asynchronous Random Staggered Decay + Inverting Glitch) ---
+    // --- Cell State Management (Direction-Aware Kinetic Rotor + Spring Physics) ---
     interface CellState {
       index: number;
       col: number;
@@ -177,9 +188,12 @@ export default function GridStage3D() {
       pos: THREE.Vector3;
       intensity: number;
       elevation: number;
-      holdTimer: number; // ms to remain lit before decay/glitch begins
-      decayRate: number; // randomized decay speed
-      diagNorm: number;  // normalized distance from top-left for wave
+      angle: number;        // Current rotation angle in radians
+      targetAngle: number;  // Equilibrium target angle in radians
+      angularVel: number;   // Angular velocity for underdamped spring bounce
+      holdTimer: number;    // ms to remain lit before decay/glitch begins
+      decayRate: number;    // randomized decay speed
+      diagNorm: number;     // normalized distance from top-left for wave
       glitchStage: 'idle' | 'holding' | 'glitch_color' | 'glitch_invert' | 'decaying';
       glitchTimer: number;
       glitchColor: [number, number, number];
@@ -212,6 +226,9 @@ export default function GridStage3D() {
           pos: new THREE.Vector3(x, y, z),
           intensity: 0,
           elevation: 0,
+          angle: 0,
+          targetAngle: 0,
+          angularVel: 0,
           holdTimer: 0,
           decayRate: 0.02,
           diagNorm,
@@ -225,6 +242,7 @@ export default function GridStage3D() {
 
         intensityArray[i] = 0;
         elevationArray[i] = 0;
+        angleArray[i] = 0;
         colorArray[i * 3 + 0] = 1.0;
         colorArray[i * 3 + 1] = 1.0;
         colorArray[i * 3 + 2] = 1.0;
@@ -234,6 +252,7 @@ export default function GridStage3D() {
     instancedMesh.instanceMatrix.needsUpdate = true;
     aIntensity.needsUpdate = true;
     aElevation.needsUpdate = true;
+    aAngle.needsUpdate = true;
     scene.add(instancedMesh);
 
     // --- Matrix Glyph Specifications (Top-to-Bottom Strokes) ---
@@ -568,6 +587,7 @@ export default function GridStage3D() {
                     cell.elevation = 1.0;
                     cell.currentColor = [1.0, 1.0, 1.0];
                     cell.glitchStage = 'idle';
+                    cell.targetAngle = Math.PI / 2; // Snappy clockwise turn with bouncy spring settle
                   }
                 }
 
@@ -607,6 +627,7 @@ export default function GridStage3D() {
                     cell.elevation = 1.0;
                     cell.currentColor = [1.0, 1.0, 1.0];
                     cell.glitchStage = 'idle';
+                    cell.targetAngle = Math.PI / 2; // Snappy clockwise turn with bouncy spring settle
                   }
                 }
 
@@ -640,6 +661,7 @@ export default function GridStage3D() {
                 if (cCell.isNameCell) {
                   cCell.isNameCell = false; // Release hold
                   cCell.glitchStage = 'holding';
+                  cCell.targetAngle = 0;    // Unwinds counter-clockwise with bouncy spring back to 0
                   // Staggered hold and solid glitch dissolution
                   cCell.holdTimer = 80 + Math.random() * 850;
                   cCell.decayRate = 0.02 + Math.random() * 0.045;
@@ -684,6 +706,7 @@ export default function GridStage3D() {
             if (waveStrength > cell.intensity) {
               cell.intensity = waveStrength;
               cell.elevation = waveStrength;
+              cell.targetAngle = Math.PI / 2; // Wave spins tiles clockwise
               cell.currentColor = [1.0, 1.0, 1.0]; // Bright white when wave strikes
               cell.glitchStage = 'holding';
               // Staggered random hold & decay
@@ -693,7 +716,7 @@ export default function GridStage3D() {
           }
         }
 
-        // Trigger B: Cursor Proximity in 3D (Subtler, tighter hover effect)
+        // Trigger B: Cursor Proximity in 3D (Direction-Aware Kinetic Spin)
         if (isHovering) {
           const dx = cell.pos.x - intersectionPoint.x;
           const dy = cell.pos.y - intersectionPoint.y;
@@ -710,6 +733,15 @@ export default function GridStage3D() {
                 cell.glitchStage = 'holding';
                 cell.holdTimer = 100 + Math.random() * 450;
                 cell.decayRate = 0.022 + Math.random() * 0.045;
+
+                // 2D Angular Torque: cross product of velocity and relative offset
+                // tau = Vx * dy - Vy * dx
+                const tau = smoothedVx * dy - smoothedVy * dx;
+                const spinSign = Math.abs(tau) > 0.001 ? Math.sign(tau) : 1;
+                const extraSpin = Math.min(Math.PI / 2, speed * 0.08);
+
+                // Spin clockwise / counter-clockwise relative to cursor entry direction
+                cell.targetAngle = (Math.PI / 2 + extraSpin) * spinSign;
               }
             }
           }
@@ -728,6 +760,9 @@ export default function GridStage3D() {
           if (cell.glitchStage === 'holding') {
             cell.holdTimer -= delta;
             if (cell.holdTimer <= 0) {
+              // Unwind counter-clockwise with bouncy spring back to zero
+              cell.targetAngle = 0;
+
               // Stage 1: Assign a random high-contrast color (Crimson / White)
               const pair = GLITCH_PAIRS[Math.floor(Math.random() * GLITCH_PAIRS.length)];
               cell.glitchColor = [pair.primary[0], pair.primary[1], pair.primary[2]];
@@ -758,6 +793,7 @@ export default function GridStage3D() {
             // Smoothly extinguish intensity & elevation
             cell.intensity = Math.max(0, cell.intensity - cell.decayRate);
             cell.elevation = Math.max(0, cell.elevation - cell.decayRate);
+            cell.targetAngle = 0;
 
             // Neutralize color back to monochromatic white as it settles
             cell.currentColor[0] += (1.0 - cell.currentColor[0]) * 0.2;
@@ -770,6 +806,12 @@ export default function GridStage3D() {
             }
           }
         }
+
+        // 5. Update Spring Physics for Bouncy Kinetic Rotation (Underdamped Harmonic Oscillator)
+        const displacement = cell.targetAngle - cell.angle;
+        cell.angularVel = (cell.angularVel + displacement * 0.22) * 0.76;
+        cell.angle += cell.angularVel;
+        angleArray[i] = cell.angle;
 
         intensityArray[i] = cell.intensity;
         elevationArray[i] = cell.elevation;
@@ -791,6 +833,7 @@ export default function GridStage3D() {
       aElevation.needsUpdate = true;
       aColor.needsUpdate = true;
       aGlitch.needsUpdate = true;
+      aAngle.needsUpdate = true;
 
       renderer.render(scene, camera);
       animId = requestAnimationFrame(animate);
