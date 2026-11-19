@@ -13,13 +13,40 @@ export default function App() {
     let mouseY = -1000;
     let targetX = -1000;
     let targetY = -1000;
+    let rawX = -1000;
+    let rawY = -1000;
+    let smoothedVx = 0;
+    let smoothedVy = 0;
+    let lastMoveTime = 0;
     let isHovering = false;
     let animId: number;
 
     const render = () => {
-      // Smooth inertia interpolation
-      mouseX += (targetX - mouseX) * 0.14;
-      mouseY += (targetY - mouseY) * 0.14;
+      const now = performance.now();
+
+      // Velocity decay when pointer slows down or stops
+      if (now - lastMoveTime > 16) {
+        smoothedVx *= 0.85;
+        smoothedVy *= 0.85;
+      }
+
+      // Apple-style Predictive Velocity Lead
+      // Project the focal center forward along the velocity vector (lead time ~55ms)
+      const speed = Math.hypot(smoothedVx, smoothedVy); // px/ms
+      const leadTime = 60; // ms prediction horizon
+      const maxLead = 85;  // px maximum forward reach
+      const leadDist = Math.min(speed * leadTime, maxLead);
+
+      const dirX = speed > 0.001 ? smoothedVx / speed : 0;
+      const dirY = speed > 0.001 ? smoothedVy / speed : 0;
+
+      // Predicted focal position anticipating movement trajectory
+      targetX = rawX + dirX * leadDist;
+      targetY = rawY + dirY * leadDist;
+
+      // Critically damped spring tracking
+      mouseX += (targetX - mouseX) * 0.15;
+      mouseY += (targetY - mouseY) * 0.15;
 
       const w = window.innerWidth;
       const h = window.innerHeight;
@@ -56,9 +83,11 @@ export default function App() {
       }
       ctx.stroke();
 
-      // Pass 2: Reactive Proximity Field around Cursor
-      if (isHovering && mouseX > -250 && mouseX < w + 250 && mouseY > -250 && mouseY < h + 250) {
-        const radius = 220;
+      // Pass 2: Predictive Reactive Field
+      if (isHovering && mouseX > -300 && mouseX < w + 300 && mouseY > -300 && mouseY < h + 300) {
+        // Dynamic field radius: expands subtly with velocity (220px up to 270px)
+        const radius = 220 + Math.min(speed * 35, 50);
+
         const rad = ctx.createRadialGradient(mouseX, mouseY, 0, mouseX, mouseY, radius);
         rad.addColorStop(0, 'rgba(255, 255, 255, 0.28)');
         rad.addColorStop(0.5, 'rgba(255, 255, 255, 0.10)');
@@ -110,8 +139,18 @@ export default function App() {
     };
 
     const onPointerMove = (e: PointerEvent) => {
-      targetX = e.clientX;
-      targetY = e.clientY;
+      const now = performance.now();
+      if (lastMoveTime > 0) {
+        const dt = Math.min(48, Math.max(1, now - lastMoveTime));
+        const instantVx = (e.clientX - rawX) / dt;
+        const instantVy = (e.clientY - rawY) / dt;
+        // Low-pass filter for smooth velocity vector
+        smoothedVx += (instantVx - smoothedVx) * 0.35;
+        smoothedVy += (instantVy - smoothedVy) * 0.35;
+      }
+      rawX = e.clientX;
+      rawY = e.clientY;
+      lastMoveTime = now;
       isHovering = true;
     };
 
@@ -119,6 +158,10 @@ export default function App() {
       isHovering = false;
       targetX = -1000;
       targetY = -1000;
+      rawX = -1000;
+      rawY = -1000;
+      smoothedVx = 0;
+      smoothedVy = 0;
     };
 
     window.addEventListener('resize', resize);
