@@ -19,8 +19,11 @@ export default function GridStage3D() {
       0.1,
       2000
     );
-    // Camera positioned with slight angle to accentuate 3D depth
-    camera.position.set(0, 0, 600);
+    // Camera positioned with deliberate 3D slant perspective
+    const baseCamY = -80;
+    const baseCamZ = 550;
+    camera.position.set(0, baseCamY, baseCamZ);
+    camera.lookAt(0, 0, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -175,6 +178,7 @@ export default function GridStage3D() {
       glitchColor: [number, number, number];
       glitchInvertColor: [number, number, number];
       currentColor: [number, number, number];
+      isNameCell: boolean;
     }
 
     const cells: CellState[] = [];
@@ -209,6 +213,7 @@ export default function GridStage3D() {
           glitchColor: [1.0, 1.0, 1.0],
           glitchInvertColor: [1.0, 1.0, 1.0],
           currentColor: [1.0, 1.0, 1.0],
+          isNameCell: false,
         });
 
         intensityArray[i] = 0;
@@ -223,6 +228,100 @@ export default function GridStage3D() {
     aIntensity.needsUpdate = true;
     aElevation.needsUpdate = true;
     scene.add(instancedMesh);
+
+    // --- Matrix Glyph Specifications for "JESWIN" (Top-to-Bottom Strokes) ---
+    const GLYPHS: Record<string, { width: number; points: [number, number][] }> = {
+      J: {
+        width: 4,
+        points: [
+          [0, 0], [1, 0], [2, 0], [3, 0], // Top crossbar
+          [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], // Stem downwards
+          [2, 6], [1, 6], [0, 5], [0, 4], // Bottom hook curving up
+        ],
+      },
+      E: {
+        width: 4,
+        points: [
+          [3, 0], [2, 0], [1, 0], [0, 0], // Top horizontal bar
+          [0, 1], [0, 2],                 // Left spine
+          [0, 3], [1, 3], [2, 3],         // Middle horizontal bar
+          [0, 4], [0, 5],                 // Lower spine
+          [0, 6], [1, 6], [2, 6], [3, 6], // Bottom horizontal bar
+        ],
+      },
+      S: {
+        width: 4,
+        points: [
+          [3, 0], [2, 0], [1, 0],         // Top bar
+          [0, 1], [0, 2],                 // Upper hook
+          [1, 3], [2, 3], [3, 3],         // Middle transition
+          [3, 4], [3, 5],                 // Lower hook
+          [2, 6], [1, 6], [0, 6],         // Bottom curve
+        ],
+      },
+      W: {
+        width: 5,
+        points: [
+          [0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [1, 5], [1, 6], // Left diagonal down
+          [2, 5], [2, 4], [2, 3],                                 // Center rise
+          [3, 5], [3, 6],                                         // Center right down
+          [4, 4], [4, 3], [4, 2], [4, 1], [4, 0],                 // Right arm up
+        ],
+      },
+      I: {
+        width: 3,
+        points: [
+          [0, 0], [1, 0], [2, 0],         // Top cap
+          [1, 1], [1, 2], [1, 3], [1, 4], [1, 5], // Central vertical stem
+          [0, 6], [1, 6], [2, 6],         // Bottom cap
+        ],
+      },
+      N: {
+        width: 5,
+        points: [
+          [0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], // Left vertical stem
+          [1, 1], [1, 2], [2, 3], [3, 4], [3, 5],                 // Diagonal traverse
+          [4, 0], [4, 1], [4, 2], [4, 3], [4, 4], [4, 5], [4, 6], // Right vertical stem
+        ],
+      },
+    };
+
+    const letterOffsets: Record<string, number> = {
+      J: 0,
+      E: 6,
+      S: 12,
+      W: 18,
+      I: 25,
+      N: 30,
+    };
+
+    const wordTotalCols = 35;
+    const wordTotalRows = 7;
+    const startCol = Math.max(2, Math.floor((cols - wordTotalCols) / 2));
+    const startRow = Math.max(2, Math.floor((rows - wordTotalRows) / 2));
+
+    // --- Dual Invisible Cursors Orchestration ---
+    // Cursor 1 writes: J -> S -> I
+    // Cursor 2 writes: E -> W -> N
+    const cursor1 = {
+      queue: ['J', 'S', 'I'],
+      queueIndex: 0,
+      pointIndex: 0,
+      lastStepTime: 0,
+      stepDelay: 52, // ms per point for fluid cadence
+      pauseTimer: 0,
+      done: false,
+    };
+
+    const cursor2 = {
+      queue: ['E', 'W', 'N'],
+      queueIndex: 0,
+      pointIndex: 0,
+      lastStepTime: 0,
+      stepDelay: 52,
+      pauseTimer: 0,
+      done: false,
+    };
 
     // --- Intro Wave State ---
     const introStartTime = performance.now();
@@ -314,9 +413,9 @@ export default function GridStage3D() {
         intersectionPoint.set(-10000, -10000, 0);
       }
 
-      // Camera subtle 3D parallax tilt based on mouse position (tempered)
+      // Camera subtle 3D parallax tilt based on mouse position (slanted perspective preserved)
       const targetCamX = (mouseNorm.x || 0) * 24;
-      const targetCamY = (mouseNorm.y || 0) * 18;
+      const targetCamY = baseCamY + (mouseNorm.y || 0) * 18;
       camera.position.x += (targetCamX - camera.position.x) * 0.04;
       camera.position.y += (targetCamY - camera.position.y) * 0.04;
       camera.lookAt(0, 0, 0);
@@ -326,15 +425,90 @@ export default function GridStage3D() {
       const introProgress = elapsedIntro / waveDuration; // 0.0 -> 1.0+
       const waveActive = introProgress < 1.4;
 
+      // 3. Dual Invisible Cursors Orchestration (Writing "JESWIN")
+      // Initiates right after the startup wave sweeps through
+      const writingStartTime = introStartTime + 1750;
+      if (time >= writingStartTime) {
+        // Cursor 1: writes J -> S -> I (top to bottom on each)
+        if (!cursor1.done) {
+          if (cursor1.pauseTimer > 0) {
+            cursor1.pauseTimer -= delta;
+          } else if (time - cursor1.lastStepTime >= cursor1.stepDelay) {
+            cursor1.lastStepTime = time;
+            const letter = cursor1.queue[cursor1.queueIndex];
+            const glyph = GLYPHS[letter];
+            const pt = glyph.points[cursor1.pointIndex];
+            const c = startCol + letterOffsets[letter] + pt[0];
+            const r = startRow + pt[1];
+
+            if (c >= 0 && c < cols && r >= 0 && r < rows) {
+              const cell = cells[r * cols + c];
+              if (cell) {
+                cell.isNameCell = true;
+                cell.intensity = 1.0;
+                cell.elevation = 1.0;
+                cell.currentColor = [1.0, 1.0, 1.0];
+                cell.glitchStage = 'idle';
+              }
+            }
+
+            cursor1.pointIndex++;
+            if (cursor1.pointIndex >= glyph.points.length) {
+              cursor1.queueIndex++;
+              cursor1.pointIndex = 0;
+              cursor1.pauseTimer = 110; // Brief breath before moving to next letter
+              if (cursor1.queueIndex >= cursor1.queue.length) {
+                cursor1.done = true;
+              }
+            }
+          }
+        }
+
+        // Cursor 2: writes E -> W -> N (top to bottom on each)
+        if (!cursor2.done) {
+          if (cursor2.pauseTimer > 0) {
+            cursor2.pauseTimer -= delta;
+          } else if (time - cursor2.lastStepTime >= cursor2.stepDelay) {
+            cursor2.lastStepTime = time;
+            const letter = cursor2.queue[cursor2.queueIndex];
+            const glyph = GLYPHS[letter];
+            const pt = glyph.points[cursor2.pointIndex];
+            const c = startCol + letterOffsets[letter] + pt[0];
+            const r = startRow + pt[1];
+
+            if (c >= 0 && c < cols && r >= 0 && r < rows) {
+              const cell = cells[r * cols + c];
+              if (cell) {
+                cell.isNameCell = true;
+                cell.intensity = 1.0;
+                cell.elevation = 1.0;
+                cell.currentColor = [1.0, 1.0, 1.0];
+                cell.glitchStage = 'idle';
+              }
+            }
+
+            cursor2.pointIndex++;
+            if (cursor2.pointIndex >= glyph.points.length) {
+              cursor2.queueIndex++;
+              cursor2.pointIndex = 0;
+              cursor2.pauseTimer = 110; // Brief breath before moving to next letter
+              if (cursor2.queueIndex >= cursor2.queue.length) {
+                cursor2.done = true;
+              }
+            }
+          }
+        }
+      }
+
       // Tight, controlled proximity radius in 3D world units (reduced hovering spread)
       const cursorRadius = 42 + Math.min(speed * 8, 16);
 
-      // 3. Update Individual Cells with Staggered Random Decay & Inversion Glitch
+      // 4. Update Individual Cells with Staggered Random Decay & Inversion Glitch
       for (let i = 0; i < totalCount; i++) {
         const cell = cells[i];
 
         // Trigger A: Intro Wave (Top-Left to Bottom-Right)
-        if (waveActive) {
+        if (waveActive && !cell.isNameCell) {
           const waveDist = Math.abs(cell.diagNorm - introProgress * 1.15);
           if (waveDist < waveWidth) {
             const waveStrength = 1.0 - waveDist / waveWidth;
@@ -362,57 +536,69 @@ export default function GridStage3D() {
             if (targetCellIntensity > cell.intensity) {
               cell.intensity = targetCellIntensity;
               cell.elevation = targetCellIntensity;
-              cell.currentColor = [1.0, 1.0, 1.0]; // Bright white on hover
-              cell.glitchStage = 'holding';
-              cell.holdTimer = 100 + Math.random() * 450;
-              cell.decayRate = 0.022 + Math.random() * 0.045;
+              if (!cell.isNameCell) {
+                cell.currentColor = [1.0, 1.0, 1.0]; // Bright white on hover
+                cell.glitchStage = 'holding';
+                cell.holdTimer = 100 + Math.random() * 450;
+                cell.decayRate = 0.022 + Math.random() * 0.045;
+              }
             }
           }
         }
 
-        // Handle Asynchronous Staggered Decay + Chromatic Inversion Glitch (Zero Yellow, Zero Blue)
-        if (cell.glitchStage === 'holding') {
-          cell.holdTimer -= delta;
-          if (cell.holdTimer <= 0) {
-            // Stage 1: Assign a random high-contrast color (Crimson / Magenta / Emerald / White)
-            const pair = GLITCH_PAIRS[Math.floor(Math.random() * GLITCH_PAIRS.length)];
-            cell.glitchColor = [pair.primary[0], pair.primary[1], pair.primary[2]];
-            cell.glitchInvertColor = [pair.inverted[0], pair.inverted[1], pair.inverted[2]];
-            cell.currentColor = [pair.primary[0], pair.primary[1], pair.primary[2]];
-            cell.glitchTimer = 50 + Math.random() * 60; // 50ms-110ms color twitch
-            cell.glitchStage = 'glitch_color';
-          }
-        } else if (cell.glitchStage === 'glitch_color') {
-          cell.glitchTimer -= delta;
-          if (cell.glitchTimer <= 0) {
-            // Stage 2: Snap to inverted counterpart (also strictly non-blue, non-yellow)
-            cell.currentColor = [
-              cell.glitchInvertColor[0],
-              cell.glitchInvertColor[1],
-              cell.glitchInvertColor[2],
-            ];
-            cell.glitchTimer = 40 + Math.random() * 50; // 40ms-90ms inverted negative flash
-            cell.glitchStage = 'glitch_invert';
-          }
-        } else if (cell.glitchStage === 'glitch_invert') {
-          cell.glitchTimer -= delta;
-          if (cell.glitchTimer <= 0) {
-            // Stage 3: Begin settling down
-            cell.glitchStage = 'decaying';
-          }
-        } else if (cell.glitchStage === 'decaying') {
-          // Smoothly extinguish intensity & elevation
-          cell.intensity = Math.max(0, cell.intensity - cell.decayRate);
-          cell.elevation = Math.max(0, cell.elevation - cell.decayRate);
+        // Handle Name Cells vs Background Cells
+        if (cell.isNameCell) {
+          // Living quantum shimmer for active name cells
+          const shimmer = Math.sin(time * 0.003 + cell.col * 0.25) * 0.035;
+          cell.intensity = Math.max(cell.intensity, 0.94 + shimmer);
+          cell.elevation = Math.max(cell.elevation, 0.92);
+          cell.currentColor = [1.0, 1.0, 1.0];
+          cell.glitchStage = 'idle';
+        } else {
+          // Handle Asynchronous Staggered Decay + Chromatic Inversion Glitch (Red & White Only)
+          if (cell.glitchStage === 'holding') {
+            cell.holdTimer -= delta;
+            if (cell.holdTimer <= 0) {
+              // Stage 1: Assign a random high-contrast color (Crimson / White)
+              const pair = GLITCH_PAIRS[Math.floor(Math.random() * GLITCH_PAIRS.length)];
+              cell.glitchColor = [pair.primary[0], pair.primary[1], pair.primary[2]];
+              cell.glitchInvertColor = [pair.inverted[0], pair.inverted[1], pair.inverted[2]];
+              cell.currentColor = [pair.primary[0], pair.primary[1], pair.primary[2]];
+              cell.glitchTimer = 50 + Math.random() * 60; // 50ms-110ms color twitch
+              cell.glitchStage = 'glitch_color';
+            }
+          } else if (cell.glitchStage === 'glitch_color') {
+            cell.glitchTimer -= delta;
+            if (cell.glitchTimer <= 0) {
+              // Stage 2: Snap to inverted counterpart
+              cell.currentColor = [
+                cell.glitchInvertColor[0],
+                cell.glitchInvertColor[1],
+                cell.glitchInvertColor[2],
+              ];
+              cell.glitchTimer = 40 + Math.random() * 50; // 40ms-90ms inverted negative flash
+              cell.glitchStage = 'glitch_invert';
+            }
+          } else if (cell.glitchStage === 'glitch_invert') {
+            cell.glitchTimer -= delta;
+            if (cell.glitchTimer <= 0) {
+              // Stage 3: Begin settling down
+              cell.glitchStage = 'decaying';
+            }
+          } else if (cell.glitchStage === 'decaying') {
+            // Smoothly extinguish intensity & elevation
+            cell.intensity = Math.max(0, cell.intensity - cell.decayRate);
+            cell.elevation = Math.max(0, cell.elevation - cell.decayRate);
 
-          // Neutralize color back to monochromatic white as it settles
-          cell.currentColor[0] += (1.0 - cell.currentColor[0]) * 0.2;
-          cell.currentColor[1] += (1.0 - cell.currentColor[1]) * 0.2;
-          cell.currentColor[2] += (1.0 - cell.currentColor[2]) * 0.2;
+            // Neutralize color back to monochromatic white as it settles
+            cell.currentColor[0] += (1.0 - cell.currentColor[0]) * 0.2;
+            cell.currentColor[1] += (1.0 - cell.currentColor[1]) * 0.2;
+            cell.currentColor[2] += (1.0 - cell.currentColor[2]) * 0.2;
 
-          if (cell.intensity <= 0) {
-            cell.glitchStage = 'idle';
-            cell.currentColor = [1.0, 1.0, 1.0];
+            if (cell.intensity <= 0) {
+              cell.glitchStage = 'idle';
+              cell.currentColor = [1.0, 1.0, 1.0];
+            }
           }
         }
 
