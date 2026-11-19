@@ -9,13 +9,64 @@ export default function App() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const drawGrid = (width: number, height: number) => {
+      ctx.clearRect(0, 0, width, height);
+
+      const gridSize = 48; // 48px grid pitch
+      const majorStep = 4; // Major sector every 192px
+      const tick = 3;
+
+      // Minor grid lines
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.035)';
+      ctx.beginPath();
+      for (let x = 0; x <= width; x += gridSize) {
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, height);
+      }
+      for (let y = 0; y <= height; y += gridSize) {
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(width, y + 0.5);
+      }
+      ctx.stroke();
+
+      // Major grid lines
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.07)';
+      ctx.beginPath();
+      for (let x = 0; x <= width; x += gridSize * majorStep) {
+        ctx.moveTo(x + 0.5, 0);
+        ctx.lineTo(x + 0.5, height);
+      }
+      for (let y = 0; y <= height; y += gridSize * majorStep) {
+        ctx.moveTo(0, y + 0.5);
+        ctx.lineTo(width, y + 0.5);
+      }
+      ctx.stroke();
+
+      // Sharp '+' crosshair marks at major intersections
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.22)';
+      ctx.beginPath();
+      for (let x = 0; x <= width; x += gridSize * majorStep) {
+        for (let y = 0; y <= height; y += gridSize * majorStep) {
+          ctx.moveTo(x - tick + 0.5, y + 0.5);
+          ctx.lineTo(x + tick + 0.5, y + 0.5);
+          ctx.moveTo(x + 0.5, y - tick + 0.5);
+          ctx.lineTo(x + 0.5, y + tick + 0.5);
+        }
+      }
+      ctx.stroke();
+    };
+
     const resize = () => {
       const dpr = window.devicePixelRatio || 1;
-      canvas.width = window.innerWidth * dpr;
-      canvas.height = window.innerHeight * dpr;
-      canvas.style.width = `${window.innerWidth}px`;
-      canvas.style.height = `${window.innerHeight}px`;
-      ctx.scale(dpr, dpr);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      canvas.style.width = `${w}px`;
+      canvas.style.height = `${h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawGrid(w, h);
     };
 
     window.addEventListener('resize', resize);
