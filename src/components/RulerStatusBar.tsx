@@ -101,17 +101,17 @@ export default function RulerStatusBar({ visible }: RulerStatusBarProps) {
     <div
       style={{
         position: 'fixed',
-        left: '24px',
+        right: '24px',
         top: '40px',
         bottom: '40px',
         width: '44px',
         zIndex: 40,
         display: 'flex',
         flexDirection: 'column',
-        alignItems: 'flex-start',
+        alignItems: 'flex-end',
         pointerEvents: visible ? 'auto' : 'none',
         opacity: visible ? 1 : 0,
-        transform: visible ? 'translateX(0)' : 'translateX(-8px)',
+        transform: visible ? 'translateX(0)' : 'translateX(8px)',
         transition: 'opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1)',
         userSelect: 'none',
       }}
@@ -123,19 +123,9 @@ export default function RulerStatusBar({ visible }: RulerStatusBarProps) {
           alignItems: 'center',
           gap: '8px',
           marginBottom: '14px',
-          paddingLeft: '2px',
+          paddingRight: '2px',
         }}
       >
-        {/* Pulsing Crimson Beacon */}
-        <div
-          style={{
-            width: '4px',
-            height: '4px',
-            background: '#FF0A1E',
-            boxShadow: '0 0 6px rgba(255, 10, 30, 0.7)',
-            animation: 'starkBeaconPulse 2s ease-in-out infinite',
-          }}
-        />
         <span
           style={{
             fontFamily: 'monospace, "JetBrains Mono", Courier',
@@ -149,6 +139,16 @@ export default function RulerStatusBar({ visible }: RulerStatusBarProps) {
         >
           SYS // RDY
         </span>
+        {/* Pulsing Crimson Beacon */}
+        <div
+          style={{
+            width: '4px',
+            height: '4px',
+            background: '#FF0A1E',
+            boxShadow: '0 0 6px rgba(255, 10, 30, 0.7)',
+            animation: 'starkBeaconPulse 2s ease-in-out infinite',
+          }}
+        />
       </div>
 
       {/* Main Ruler Container */}
@@ -170,23 +170,23 @@ export default function RulerStatusBar({ visible }: RulerStatusBarProps) {
             shapeRendering: 'crispEdges',
           }}
         >
-          {/* Main vertical baseline spine */}
+          {/* Main vertical baseline spine (right aligned) */}
           <line
-            x1="3.5"
+            x1="40.5"
             y1="0"
-            x2="3.5"
+            x2="40.5"
             y2={height}
             stroke="#1c1c1c"
             strokeWidth="1"
           />
 
-          {/* Ruler Markings (NO Numbers) */}
+          {/* Ruler Markings extending inward to the left (NO Numbers) */}
           {ticks.map((t) => (
             <line
               key={t.id}
-              x1="3.5"
+              x1="40.5"
               y1={t.y + 0.5}
-              x2={3.5 + t.length}
+              x2={40.5 - t.length}
               y2={t.y + 0.5}
               stroke={t.stroke}
               strokeWidth={t.strokeWidth}
@@ -195,9 +195,9 @@ export default function RulerStatusBar({ visible }: RulerStatusBarProps) {
 
           {/* Dynamic Active Crimson Reticle Notch */}
           <line
-            x1="1.5"
+            x1="20.5"
             y1={reticleY + 0.5}
-            x2="20.5"
+            x2="42.5"
             y2={reticleY + 0.5}
             stroke="#FF0A1E"
             strokeWidth="1.5"
@@ -218,7 +218,7 @@ export default function RulerStatusBar({ visible }: RulerStatusBarProps) {
       <div
         style={{
           marginTop: '14px',
-          paddingLeft: '2px',
+          paddingRight: '2px',
           display: 'flex',
           alignItems: 'center',
           gap: '6px',
@@ -233,7 +233,7 @@ export default function RulerStatusBar({ visible }: RulerStatusBarProps) {
             textTransform: 'uppercase',
           }}
         >
-          [+] REL_POS
+          REL_POS [+]
         </span>
       </div>
 
