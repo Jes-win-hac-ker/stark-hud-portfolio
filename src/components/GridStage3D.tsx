@@ -44,8 +44,8 @@ export default function GridStage3D() {
     const startX = -((cols - 1) * step) / 2;
     const startY = ((rows - 1) * step) / 2;
 
-    // --- High-Contrast Cyber Glitch Pairs (Strict: Red, Cobalt, White Only) ---
-    // Zero pink, zero magenta, zero green, zero yellow. Pure Stark Crimson, Cobalt, and White.
+    // --- High-Contrast Cyber Glitch Pairs (Strict: Pure Stark Red & White Only) ---
+    // All blues, cobalts, greens, yellows, and magentas purged.
     interface GlitchColorPair {
       primary: [number, number, number];
       inverted: [number, number, number];
@@ -54,27 +54,23 @@ export default function GridStage3D() {
     const GLITCH_PAIRS: GlitchColorPair[] = [
       {
         primary: [1.0, 0.04, 0.12],  // Pure Stark Crimson / Red
-        inverted: [0.06, 0.35, 1.0],  // Electric Cobalt
-      },
-      {
-        primary: [0.06, 0.35, 1.0],  // Electric Cobalt
-        inverted: [1.0, 0.04, 0.12],  // Pure Stark Crimson / Red
+        inverted: [1.0, 1.0, 1.0],   // Stark White Overdrive
       },
       {
         primary: [1.0, 1.0, 1.0],    // Stark White Overdrive
-        inverted: [0.06, 0.35, 1.0], // Electric Cobalt
-      },
-      {
-        primary: [1.0, 0.04, 0.12],  // Pure Stark Crimson / Red
-        inverted: [1.0, 1.0, 1.0],   // Stark White Overdrive
-      },
-      {
-        primary: [0.06, 0.35, 1.0],  // Electric Cobalt
-        inverted: [1.0, 1.0, 1.0],   // Stark White Overdrive
+        inverted: [1.0, 0.04, 0.12],  // Pure Stark Crimson / Red
       },
       {
         primary: [0.92, 0.02, 0.08], // Deep Blood Red
-        inverted: [0.06, 0.35, 1.0], // Electric Cobalt
+        inverted: [1.0, 1.0, 1.0],   // Stark White Overdrive
+      },
+      {
+        primary: [1.0, 0.04, 0.12],  // Pure Stark Crimson / Red
+        inverted: [0.15, 0.15, 0.18], // Obsidian Negative Smoke
+      },
+      {
+        primary: [1.0, 1.0, 1.0],    // Stark White Overdrive
+        inverted: [0.92, 0.02, 0.08], // Deep Blood Red
       },
     ];
 
