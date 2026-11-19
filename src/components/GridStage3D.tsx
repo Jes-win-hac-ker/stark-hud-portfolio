@@ -27,9 +27,9 @@ export default function GridStage3D() {
     renderer.setSize(window.innerWidth, window.innerHeight);
     container.appendChild(renderer.domElement);
 
-    // --- 3D Grid Parameters (High-Density Micro Matrix) ---
-    const cellSize = 20; // High-density grid cell size (scaled down from 38)
-    const gap = 3.5;     // Precision hairline gap
+    // --- 3D Grid Parameters (Ultra-Fine Micro Grid) ---
+    const cellSize = 12; // Ultra-fine cell size (reduced from 20)
+    const gap = 2.0;     // Hairline gap
     const step = cellSize + gap;
 
     // Calculate grid dimensions to cover viewport at z=0 with perspective padding
@@ -58,8 +58,8 @@ export default function GridStage3D() {
         vIntensity = aIntensity;
         vec3 transformed = position;
         
-        // 3D Physical Depth: Illuminated cells dynamically lift along Z towards camera
-        transformed.z += aElevation * 22.0;
+        // 3D Physical Depth: Subtle Z-lift scaled to ultra-fine grid
+        transformed.z += aElevation * 12.0;
 
         vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(transformed, 1.0);
         gl_Position = projectionMatrix * mvPosition;
@@ -72,13 +72,13 @@ export default function GridStage3D() {
 
       void main() {
         // Strict monochrome: pure white on obsidian black
-        // Hairline rectangular border (0px corner radius)
+        // Hairline rectangular border scaled to fine cells
         float borderDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-        float isBorder = step(borderDist, 0.08);
+        float isBorder = step(borderDist, 0.11);
 
-        // Ambient base is very faint (0.035), expanding to 0.98 when active
-        float borderAlpha = mix(0.035, 0.98, vIntensity);
-        float fillAlpha = mix(0.0, 0.16, vIntensity);
+        // Ambient base is very faint (0.03), scaling up to 0.90 when active
+        float borderAlpha = mix(0.03, 0.90, vIntensity);
+        float fillAlpha = mix(0.0, 0.12, vIntensity);
 
         float alpha = mix(fillAlpha, borderAlpha, isBorder);
 
@@ -250,9 +250,9 @@ export default function GridStage3D() {
         intersectionPoint.set(-10000, -10000, 0);
       }
 
-      // Camera gentle 3D parallax tilt based on mouse position
-      const targetCamX = (mouseNorm.x || 0) * 45;
-      const targetCamY = (mouseNorm.y || 0) * 35;
+      // Camera subtle 3D parallax tilt based on mouse position (tempered)
+      const targetCamX = (mouseNorm.x || 0) * 24;
+      const targetCamY = (mouseNorm.y || 0) * 18;
       camera.position.x += (targetCamX - camera.position.x) * 0.04;
       camera.position.y += (targetCamY - camera.position.y) * 0.04;
       camera.lookAt(0, 0, 0);
@@ -262,8 +262,8 @@ export default function GridStage3D() {
       const introProgress = elapsedIntro / waveDuration; // 0.0 -> 1.0+
       const waveActive = introProgress < 1.4;
 
-      // Proximity radius in 3D world units scaled to micro-grid
-      const cursorRadius = 80 + Math.min(speed * 18, 35);
+      // Tight, controlled proximity radius in 3D world units (reduced hovering spread)
+      const cursorRadius = 42 + Math.min(speed * 8, 16);
 
       // 3. Update Individual Cells with Staggered Random Decay
       for (let i = 0; i < totalCount; i++) {
@@ -284,7 +284,7 @@ export default function GridStage3D() {
           }
         }
 
-        // Trigger B: Cursor Proximity in 3D
+        // Trigger B: Cursor Proximity in 3D (Subtler, tighter hover effect)
         if (isHovering) {
           const dx = cell.pos.x - intersectionPoint.x;
           const dy = cell.pos.y - intersectionPoint.y;
@@ -292,13 +292,13 @@ export default function GridStage3D() {
 
           if (dist < cursorRadius) {
             const prox = 1.0 - dist / cursorRadius;
-            const targetCellIntensity = Math.min(1.0, prox * 1.3);
+            const targetCellIntensity = Math.min(0.85, prox * 1.05);
             if (targetCellIntensity > cell.intensity) {
               cell.intensity = targetCellIntensity;
               cell.elevation = targetCellIntensity;
-              // Reset random hold timer when energized by cursor
-              cell.holdTimer = 150 + Math.random() * 650;
-              cell.decayRate = 0.018 + Math.random() * 0.04;
+              // Reset random hold timer with tighter dwell
+              cell.holdTimer = 100 + Math.random() * 450;
+              cell.decayRate = 0.022 + Math.random() * 0.045;
             }
           }
         }
