@@ -2,6 +2,7 @@ import { useState } from 'react';
 import GridStage3D from './components/GridStage3D';
 import RulerStatusBar from './components/RulerStatusBar';
 import TopRulerStatusBar from './components/TopRulerStatusBar';
+import StarkHudPlate from './components/StarkHudPlate';
 
 export default function App() {
   const [introSettled, setIntroSettled] = useState(false);
@@ -27,6 +28,9 @@ export default function App() {
 
         {/* Right-side Vertical Tactical Ruler Status Bar */}
         <RulerStatusBar visible={introSettled} />
+
+        {/* Center Stark HUD Obsidian Plate with Crimson Components */}
+        <StarkHudPlate visible={introSettled} />
       </div>
     </div>
   );
