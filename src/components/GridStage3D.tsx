@@ -27,9 +27,9 @@ export default function GridStage3D() {
     renderer.setSize(window.innerWidth, window.innerHeight);
     container.appendChild(renderer.domElement);
 
-    // --- 3D Grid Parameters ---
-    const cellSize = 38;
-    const gap = 6;
+    // --- 3D Grid Parameters (High-Density Micro Matrix) ---
+    const cellSize = 20; // High-density grid cell size (scaled down from 38)
+    const gap = 3.5;     // Precision hairline gap
     const step = cellSize + gap;
 
     // Calculate grid dimensions to cover viewport at z=0 with perspective padding
@@ -59,7 +59,7 @@ export default function GridStage3D() {
         vec3 transformed = position;
         
         // 3D Physical Depth: Illuminated cells dynamically lift along Z towards camera
-        transformed.z += aElevation * 42.0;
+        transformed.z += aElevation * 22.0;
 
         vec4 mvPosition = modelViewMatrix * instanceMatrix * vec4(transformed, 1.0);
         gl_Position = projectionMatrix * mvPosition;
@@ -74,11 +74,11 @@ export default function GridStage3D() {
         // Strict monochrome: pure white on obsidian black
         // Hairline rectangular border (0px corner radius)
         float borderDist = min(min(vUv.x, 1.0 - vUv.x), min(vUv.y, 1.0 - vUv.y));
-        float isBorder = step(borderDist, 0.055);
+        float isBorder = step(borderDist, 0.08);
 
         // Ambient base is very faint (0.035), expanding to 0.98 when active
         float borderAlpha = mix(0.035, 0.98, vIntensity);
-        float fillAlpha = mix(0.0, 0.18, vIntensity);
+        float fillAlpha = mix(0.0, 0.16, vIntensity);
 
         float alpha = mix(fillAlpha, borderAlpha, isBorder);
 
@@ -262,8 +262,8 @@ export default function GridStage3D() {
       const introProgress = elapsedIntro / waveDuration; // 0.0 -> 1.0+
       const waveActive = introProgress < 1.4;
 
-      // Proximity radius in 3D world units around cursor
-      const cursorRadius = 110 + Math.min(speed * 20, 45);
+      // Proximity radius in 3D world units scaled to micro-grid
+      const cursorRadius = 80 + Math.min(speed * 18, 35);
 
       // 3. Update Individual Cells with Staggered Random Decay
       for (let i = 0; i < totalCount; i++) {
