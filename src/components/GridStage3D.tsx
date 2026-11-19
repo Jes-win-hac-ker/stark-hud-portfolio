@@ -19,10 +19,12 @@ export default function GridStage3D() {
       0.1,
       2000
     );
-    // Camera positioned with deliberate 3D slant perspective
-    const baseCamY = -80;
-    const baseCamZ = 550;
-    camera.position.set(0, baseCamY, baseCamZ);
+    // Camera positioned with deliberate 3D slant perspective initially
+    let currentBaseCamY = -80;
+    let currentBaseCamZ = 550;
+    let targetBaseCamY = -80;
+    let targetBaseCamZ = 550;
+    camera.position.set(0, currentBaseCamY, currentBaseCamZ);
     camera.lookAt(0, 0, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -234,7 +236,7 @@ export default function GridStage3D() {
     aElevation.needsUpdate = true;
     scene.add(instancedMesh);
 
-    // --- Matrix Glyph Specifications for "JESWIN" (Top-to-Bottom Strokes) ---
+    // --- Matrix Glyph Specifications (Top-to-Bottom Strokes) ---
     const GLYPHS: Record<string, { width: number; points: [number, number][] }> = {
       J: {
         width: 4,
@@ -289,48 +291,145 @@ export default function GridStage3D() {
           [4, 0], [4, 1], [4, 2], [4, 3], [4, 4], [4, 5], [4, 6], // Right vertical stem
         ],
       },
+      A: {
+        width: 4,
+        points: [
+          [1, 0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], // Left leg downwards
+          [2, 0], [3, 1], [3, 2], [3, 3], [3, 4], [3, 5], [3, 6], // Right leg downwards
+          [1, 3], [2, 3],                                         // Crossbar
+        ],
+      },
+      K: {
+        width: 4,
+        points: [
+          [0, 0], [0, 1], [0, 2], [0, 3], [0, 4], [0, 5], [0, 6], // Vertical spine downwards
+          [3, 0], [2, 1], [1, 2], [1, 3],                         // Upper diagonal down to junction
+          [2, 4], [3, 5], [3, 6],                                 // Lower diagonal down to foot
+        ],
+      },
+      X: {
+        width: 5,
+        points: [
+          [0, 0], [0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [4, 6], // Diagonal 1: top-left to bottom-right
+          [4, 0], [4, 1], [3, 2], [2, 3], [1, 4], [0, 5], [0, 6], // Diagonal 2: top-right to bottom-left
+        ],
+      },
     };
 
-    const letterOffsets: Record<string, number> = {
-      J: 0,
-      E: 6,
-      S: 12,
-      W: 18,
-      I: 25,
-      N: 30,
-    };
+    // --- Word Sequences: JESWIN (slanted) -> AKA (normal view) -> NEX (normal view, held) ---
+    interface WordLetter {
+      letter: string;
+      colOffset: number;
+    }
 
-    const wordTotalCols = 35;
-    const wordTotalRows = 7;
-    const startCol = Math.max(2, Math.floor((cols - wordTotalCols) / 2));
-    const startRow = Math.max(2, Math.floor((rows - wordTotalRows) / 2));
+    interface WordStep {
+      name: 'JESWIN' | 'AKA' | 'NEX';
+      totalCols: number;
+      cursor1Queue: WordLetter[];
+      cursor2Queue: WordLetter[];
+      holdMs: number;
+      tiltCameraOnDeactivate: boolean;
+      isFinal: boolean;
+    }
+
+    const WORD_SEQUENCE: WordStep[] = [
+      {
+        name: 'JESWIN',
+        totalCols: 35,
+        cursor1Queue: [
+          { letter: 'J', colOffset: 0 },
+          { letter: 'S', colOffset: 12 },
+          { letter: 'I', colOffset: 25 },
+        ],
+        cursor2Queue: [
+          { letter: 'E', colOffset: 6 },
+          { letter: 'W', colOffset: 18 },
+          { letter: 'N', colOffset: 30 },
+        ],
+        holdMs: 1200,
+        tiltCameraOnDeactivate: true,
+        isFinal: false,
+      },
+      {
+        name: 'AKA',
+        totalCols: 16,
+        cursor1Queue: [
+          { letter: 'A', colOffset: 0 },
+          { letter: 'A', colOffset: 12 },
+        ],
+        cursor2Queue: [
+          { letter: 'K', colOffset: 6 },
+        ],
+        holdMs: 1000,
+        tiltCameraOnDeactivate: false,
+        isFinal: false,
+      },
+      {
+        name: 'NEX',
+        totalCols: 18,
+        cursor1Queue: [
+          { letter: 'N', colOffset: 0 },
+          { letter: 'X', colOffset: 13 },
+        ],
+        cursor2Queue: [
+          { letter: 'E', colOffset: 7 },
+        ],
+        holdMs: 0,
+        tiltCameraOnDeactivate: false,
+        isFinal: true,
+      },
+    ];
+
+    let currentWordIndex = 0;
+    let wordSubStage: 'WRITING' | 'HOLDING' | 'DEACTIVATING' = 'WRITING';
+    let stageTimer = 0;
 
     // --- Dual Invisible Cursors Orchestration ---
-    // Cursor 1 writes: J -> S -> I
-    // Cursor 2 writes: E -> W -> N
-    const cursor1 = {
-      queue: ['J', 'S', 'I'],
+    interface CursorRuntime {
+      queue: WordLetter[];
+      queueIndex: number;
+      pointIndex: number;
+      lastStepTime: number;
+      stepDelay: number;
+      pauseTimer: number;
+      done: boolean;
+    }
+
+    const cursor1: CursorRuntime = {
+      queue: WORD_SEQUENCE[0].cursor1Queue,
       queueIndex: 0,
       pointIndex: 0,
       lastStepTime: 0,
-      stepDelay: 52, // ms per point for fluid cadence
+      stepDelay: 48,
       pauseTimer: 0,
       done: false,
     };
 
-    const cursor2 = {
-      queue: ['E', 'W', 'N'],
+    const cursor2: CursorRuntime = {
+      queue: WORD_SEQUENCE[0].cursor2Queue,
       queueIndex: 0,
       pointIndex: 0,
       lastStepTime: 0,
-      stepDelay: 52,
+      stepDelay: 48,
       pauseTimer: 0,
       done: false,
     };
 
-    // --- Name Deactivation Lifecycle ---
-    let nameCompletionTime = 0;
-    let nameDeactivated = false;
+    const resetCursorsForWord = (word: WordStep, nowTime: number) => {
+      cursor1.queue = word.cursor1Queue;
+      cursor1.queueIndex = 0;
+      cursor1.pointIndex = 0;
+      cursor1.lastStepTime = nowTime;
+      cursor1.pauseTimer = 0;
+      cursor1.done = false;
+
+      cursor2.queue = word.cursor2Queue;
+      cursor2.queueIndex = 0;
+      cursor2.pointIndex = 0;
+      cursor2.lastStepTime = nowTime;
+      cursor2.pauseTimer = 0;
+      cursor2.done = false;
+    };
 
     // --- Intro Wave State ---
     const introStartTime = performance.now();
@@ -422,11 +521,16 @@ export default function GridStage3D() {
         intersectionPoint.set(-10000, -10000, 0);
       }
 
-      // Camera subtle 3D parallax tilt based on mouse position (slanted perspective preserved)
+      // Camera smooth auto-tilt towards target base perspective (slanted -> straight-on normal view)
+      currentBaseCamY += (targetBaseCamY - currentBaseCamY) * 0.038;
+      currentBaseCamZ += (targetBaseCamZ - currentBaseCamZ) * 0.038;
+
+      // Camera subtle 3D parallax tilt based on mouse position
       const targetCamX = (mouseNorm.x || 0) * 24;
-      const targetCamY = baseCamY + (mouseNorm.y || 0) * 18;
+      const targetCamY = currentBaseCamY + (mouseNorm.y || 0) * 18;
       camera.position.x += (targetCamX - camera.position.x) * 0.04;
       camera.position.y += (targetCamY - camera.position.y) * 0.04;
+      camera.position.z += (currentBaseCamZ - camera.position.z) * 0.04;
       camera.lookAt(0, 0, 0);
 
       // 2. Intro Wave Calculation
@@ -434,96 +538,132 @@ export default function GridStage3D() {
       const introProgress = elapsedIntro / waveDuration; // 0.0 -> 1.0+
       const waveActive = introProgress < 1.4;
 
-      // 3. Dual Invisible Cursors Orchestration (Writing "JESWIN")
-      // Initiates right after the startup wave sweeps through
+      // 3. Dual Invisible Cursors Orchestration (JESWIN -> Auto-Tilt -> AKA -> NEX)
       const writingStartTime = introStartTime + 1750;
-      if (time >= writingStartTime) {
-        // Cursor 1: writes J -> S -> I (top to bottom on each)
-        if (!cursor1.done) {
-          if (cursor1.pauseTimer > 0) {
-            cursor1.pauseTimer -= delta;
-          } else if (time - cursor1.lastStepTime >= cursor1.stepDelay) {
-            cursor1.lastStepTime = time;
-            const letter = cursor1.queue[cursor1.queueIndex];
-            const glyph = GLYPHS[letter];
-            const pt = glyph.points[cursor1.pointIndex];
-            const c = startCol + letterOffsets[letter] + pt[0];
-            const r = startRow + pt[1];
+      const currentWord = WORD_SEQUENCE[currentWordIndex];
 
-            if (c >= 0 && c < cols && r >= 0 && r < rows) {
-              const cell = cells[r * cols + c];
-              if (cell) {
-                cell.isNameCell = true;
-                cell.intensity = 1.0;
-                cell.elevation = 1.0;
-                cell.currentColor = [1.0, 1.0, 1.0];
-                cell.glitchStage = 'idle';
-              }
-            }
+      if (time >= writingStartTime && currentWord) {
+        if (wordSubStage === 'WRITING') {
+          const wordStartCol = Math.max(2, Math.floor((cols - currentWord.totalCols) / 2));
+          const wordStartRow = Math.max(2, Math.floor((rows - 7) / 2));
 
-            cursor1.pointIndex++;
-            if (cursor1.pointIndex >= glyph.points.length) {
-              cursor1.queueIndex++;
-              cursor1.pointIndex = 0;
-              cursor1.pauseTimer = 110; // Brief breath before moving to next letter
-              if (cursor1.queueIndex >= cursor1.queue.length) {
+          // Cursor 1 step (top-to-bottom)
+          if (!cursor1.done && cursor1.queueIndex < cursor1.queue.length) {
+            if (cursor1.pauseTimer > 0) {
+              cursor1.pauseTimer -= delta;
+            } else if (time - cursor1.lastStepTime >= cursor1.stepDelay) {
+              cursor1.lastStepTime = time;
+              const item = cursor1.queue[cursor1.queueIndex];
+              const glyph = GLYPHS[item.letter];
+              if (glyph && cursor1.pointIndex < glyph.points.length) {
+                const pt = glyph.points[cursor1.pointIndex];
+                const c = wordStartCol + item.colOffset + pt[0];
+                const r = wordStartRow + pt[1];
+
+                if (c >= 0 && c < cols && r >= 0 && r < rows) {
+                  const cell = cells[r * cols + c];
+                  if (cell) {
+                    cell.isNameCell = true;
+                    cell.intensity = 1.0;
+                    cell.elevation = 1.0;
+                    cell.currentColor = [1.0, 1.0, 1.0];
+                    cell.glitchStage = 'idle';
+                  }
+                }
+
+                cursor1.pointIndex++;
+                if (cursor1.pointIndex >= glyph.points.length) {
+                  cursor1.queueIndex++;
+                  cursor1.pointIndex = 0;
+                  cursor1.pauseTimer = 110; // Brief breath before moving to next letter
+                  if (cursor1.queueIndex >= cursor1.queue.length) {
+                    cursor1.done = true;
+                  }
+                }
+              } else {
                 cursor1.done = true;
               }
             }
           }
-        }
 
-        // Cursor 2: writes E -> W -> N (top to bottom on each)
-        if (!cursor2.done) {
-          if (cursor2.pauseTimer > 0) {
-            cursor2.pauseTimer -= delta;
-          } else if (time - cursor2.lastStepTime >= cursor2.stepDelay) {
-            cursor2.lastStepTime = time;
-            const letter = cursor2.queue[cursor2.queueIndex];
-            const glyph = GLYPHS[letter];
-            const pt = glyph.points[cursor2.pointIndex];
-            const c = startCol + letterOffsets[letter] + pt[0];
-            const r = startRow + pt[1];
+          // Cursor 2 step (top-to-bottom)
+          if (!cursor2.done && cursor2.queueIndex < cursor2.queue.length) {
+            if (cursor2.pauseTimer > 0) {
+              cursor2.pauseTimer -= delta;
+            } else if (time - cursor2.lastStepTime >= cursor2.stepDelay) {
+              cursor2.lastStepTime = time;
+              const item = cursor2.queue[cursor2.queueIndex];
+              const glyph = GLYPHS[item.letter];
+              if (glyph && cursor2.pointIndex < glyph.points.length) {
+                const pt = glyph.points[cursor2.pointIndex];
+                const c = wordStartCol + item.colOffset + pt[0];
+                const r = wordStartRow + pt[1];
 
-            if (c >= 0 && c < cols && r >= 0 && r < rows) {
-              const cell = cells[r * cols + c];
-              if (cell) {
-                cell.isNameCell = true;
-                cell.intensity = 1.0;
-                cell.elevation = 1.0;
-                cell.currentColor = [1.0, 1.0, 1.0];
-                cell.glitchStage = 'idle';
-              }
-            }
+                if (c >= 0 && c < cols && r >= 0 && r < rows) {
+                  const cell = cells[r * cols + c];
+                  if (cell) {
+                    cell.isNameCell = true;
+                    cell.intensity = 1.0;
+                    cell.elevation = 1.0;
+                    cell.currentColor = [1.0, 1.0, 1.0];
+                    cell.glitchStage = 'idle';
+                  }
+                }
 
-            cursor2.pointIndex++;
-            if (cursor2.pointIndex >= glyph.points.length) {
-              cursor2.queueIndex++;
-              cursor2.pointIndex = 0;
-              cursor2.pauseTimer = 110; // Brief breath before moving to next letter
-              if (cursor2.queueIndex >= cursor2.queue.length) {
+                cursor2.pointIndex++;
+                if (cursor2.pointIndex >= glyph.points.length) {
+                  cursor2.queueIndex++;
+                  cursor2.pointIndex = 0;
+                  cursor2.pauseTimer = 110; // Brief breath before moving to next letter
+                  if (cursor2.queueIndex >= cursor2.queue.length) {
+                    cursor2.done = true;
+                  }
+                }
+              } else {
                 cursor2.done = true;
               }
             }
           }
-        }
 
-        // Deactivation: Once both cursors finish writing, pause briefly, then trigger staggered glitch deactivation
-        if (cursor1.done && cursor2.done && !nameDeactivated) {
-          if (nameCompletionTime === 0) {
-            nameCompletionTime = time;
-          } else if (time - nameCompletionTime > 1200) {
-            // Held for 1.2s -> Start deactivating!
-            nameDeactivated = true;
-            for (let j = 0; j < totalCount; j++) {
-              const cCell = cells[j];
-              if (cCell.isNameCell) {
-                cCell.isNameCell = false; // Release hold
-                cCell.glitchStage = 'holding';
-                // Asynchronous staggered hold & glitch decimation
-                cCell.holdTimer = 80 + Math.random() * 850;
-                cCell.decayRate = 0.02 + Math.random() * 0.045;
+          // When both cursors finish writing the current word
+          if (cursor1.done && cursor2.done) {
+            wordSubStage = 'HOLDING';
+            stageTimer = time;
+          }
+        } else if (wordSubStage === 'HOLDING') {
+          // If word is not final (JESWIN, AKA), hold then trigger deactivation & transition
+          if (!currentWord.isFinal) {
+            if (time - stageTimer >= currentWord.holdMs) {
+              // Trigger staggered glitch deactivation for current word's cells
+              for (let j = 0; j < totalCount; j++) {
+                const cCell = cells[j];
+                if (cCell.isNameCell) {
+                  cCell.isNameCell = false; // Release hold
+                  cCell.glitchStage = 'holding';
+                  // Staggered hold and solid glitch dissolution
+                  cCell.holdTimer = 80 + Math.random() * 850;
+                  cCell.decayRate = 0.02 + Math.random() * 0.045;
+                }
               }
+
+              // After JESWIN, automatically bring the canvas to normal straight-on view without mouse interaction
+              if (currentWord.tiltCameraOnDeactivate) {
+                targetBaseCamY = 0;
+                targetBaseCamZ = 600;
+              }
+
+              wordSubStage = 'DEACTIVATING';
+              stageTimer = time;
+            }
+          }
+        } else if (wordSubStage === 'DEACTIVATING') {
+          // Allow cells to glitch out and camera to glide smoothly to normal view (~1400ms)
+          if (time - stageTimer >= 1400) {
+            currentWordIndex++;
+            if (currentWordIndex < WORD_SEQUENCE.length) {
+              const nextWord = WORD_SEQUENCE[currentWordIndex];
+              resetCursorsForWord(nextWord, time);
+              wordSubStage = 'WRITING';
             }
           }
         }
